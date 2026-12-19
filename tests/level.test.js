@@ -52,6 +52,7 @@ function setup() {
   const motion = createMotion(cat, stage, { note: noop, chord: noop })
   let frame = 0
   return {
+    motion,
     state: motion.state,
     tap: motion.tap,
     get walking() {
@@ -69,7 +70,7 @@ function setup() {
   }
 }
 
-test('the cat must reach the plate to unfold the stairs and enter the clearing to finish', () => {
+test('pulling the slider opens the staircase and the doorway leads straight into the playable forest', () => {
   const m = setup()
   m.tap('gate')
   m.tap('left')
@@ -85,15 +86,26 @@ test('the cat must reach the plate to unfold the stairs and enter the clearing t
   assert.equal(route('left', 'gate', 0, false), null)
   m.tap('left')
   m.tick(60)
-  assert.ok(m.state.fold > 0 && m.state.fold < 1)
-  m.tap('gate')
-  m.tick(120)
+  assert.equal(m.state.fold, 0)
+  assert.ok(m.motion.engage('slider'))
+  m.motion.drag(0.5)
+  assert.equal(m.state.fold, 0.5)
+  m.motion.release()
+  m.tick(60)
+  assert.equal(m.state.fold, 0.5)
+  assert.equal(m.tap('gate'), false)
+  assert.ok(m.motion.engage('slider'))
+  m.motion.drag(0.5)
+  m.motion.release()
+  m.tick(20)
   assert.equal(m.state.node, 'left')
   assert.equal(m.state.fold, 1)
   m.tap('gate')
   m.finishWalk()
   m.tick(180)
-  assert.equal(m.state.node, 'clearing')
+  assert.equal(m.state.node, 'landing')
+  assert.equal(m.state.forest, true)
+  assert.equal(m.state.ending, 0)
   assert.ok(m.cat.scene.position.distanceTo(new Vector3(...places.clearing)) < 1e-6)
 })
 
@@ -118,7 +130,7 @@ test('the cat crosses the threshold at the same pace from either landing', () =>
       if (before.z >= places.gate[2] && pos.z < places.gate[2]) crossings++
     }
     assert.equal(crossings, 1)
-    assert.equal(m.state.node, 'clearing')
+    assert.equal(m.state.node, 'landing')
   }
 })
 
@@ -136,4 +148,84 @@ test('crossing the bridge produces no visible jump in either direction', () => {
     }
     assert.equal(m.state.node, node)
   }
+})
+
+test('the same cat walks back to the summit and can enter the forest again', () => {
+  const m = setup()
+  const pos = m.cat.scene.position
+  m.state.fold = 1
+  m.state.view = 1
+  m.tap('left')
+  m.finishWalk()
+  for (const returning of [false, true, false]) {
+    m.tap('gate')
+    assert.equal(m.state.passage.returning, returning)
+    let crossings = 0
+    for (let i = 0; i < 1300 && m.state.passage; i++) {
+      const previous = pos.clone()
+      m.tick(1)
+      assert.ok(previous.distanceTo(pos) < 0.04, 'no teleport as the camera changes worlds')
+      if (Math.abs(pos.z - places.gate[2]) < 0.9) {
+        const dz = (pos.z - previous.z) * 60
+        assert.ok(Math.abs(dz - (returning ? 1.05 : -1.05)) < 1e-6)
+      }
+      if (Math.sign(pos.z - places.gate[2]) !== Math.sign(previous.z - places.gate[2])) crossings++
+    }
+    assert.equal(crossings, 1)
+    assert.equal(m.state.passage, null)
+    assert.equal(m.state.ending, 0)
+    assert.equal(m.state.fold, 1)
+    assert.equal(m.state.view, 0)
+    assert.equal(m.state.forest, !returning)
+    assert.equal(m.state.node, returning ? 'summit' : 'landing')
+    assert.ok(pos.distanceTo(new Vector3(...(returning ? places.summit : places.clearing))) < 1e-6)
+  }
+  m.state.view = 1
+  m.tap('east')
+  m.finishWalk()
+  assert.equal(m.state.node, 'east')
+})
+
+test('a stop just past the aligned seam stays on its own bank when the view turns', () => {
+  const m = setup()
+  const near = { ...edges[1], t: 0.86 }
+  const far = { ...edges[3], t: 0.13 }
+  m.state.view = 1
+  for (const stop of [near, far, near]) {
+    m.tap(stop)
+    m.finishWalk()
+    assert.deepEqual(m.state.rest, stop)
+    assert.ok(m.cat.scene.position.distanceTo(new Vector3(...sample(stop, stop.t))) < 1e-6)
+  }
+  m.state.view = 0
+  m.tap('left')
+  assert.equal(m.refusals(), 1)
+  m.tap('start')
+  m.finishWalk()
+  assert.equal(m.state.node, 'start')
+})
+
+test('the stair interlock protects a midway stop and cancelling a pull restores the last contact', () => {
+  const m = setup()
+  m.state.view = 1
+  m.state.fold = 1
+  const halfway = { ...edges[4], t: 0.5 }
+  m.tap(halfway)
+  m.finishWalk()
+  assert.deepEqual(m.state.rest, halfway)
+  assert.equal(m.motion.engage('slider'), false)
+  assert.equal(m.refusals(), 1)
+  assert.equal(m.state.fold, 1)
+  m.tap('summit')
+  m.finishWalk()
+  assert.ok(m.motion.engage('slider'))
+  m.motion.drag(-0.62)
+  assert.equal(m.state.fold, 0.38)
+  m.motion.release(true)
+  assert.equal(m.state.fold, 1)
+  assert.ok(m.motion.engage('slider'))
+  m.motion.drag(-1.3)
+  m.motion.release()
+  assert.equal(m.state.fold, 0)
+  assert.equal(m.tap('left'), false)
 })

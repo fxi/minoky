@@ -5,7 +5,16 @@ import { createStage } from './stage.js'
 import { createCat } from './cat.js'
 import { createSound } from './sound.js'
 import { createMotion } from './motion.js'
-import { places, edges, angleFor, elevation, viewFor, turn, smooth, clamp } from './level.js'
+import { pickPath } from './navigation.js'
+import {
+  forestPoints as canopy,
+  forestAngle,
+  forestPitch,
+  floweringDuration,
+  worldPoint,
+  spindle,
+} from './forest.js'
+import { places, angleFor, elevation, viewFor, turn, smooth, clamp, gripPosition } from './level.js'
 
 const el = (id) => document.getElementById(id)
 const canvas = el('game')
@@ -34,13 +43,20 @@ async function play() {
     zoom = 1,
     snap,
     gesture
-  let px, width, height
+  let px,
+    width,
+    height,
+    railFocus = 0
   const mist = el('mist'),
     motes = el('motes')
+  const forestTargets = Object.values(canopy).map((p) => new T.Vector3(...p))
+  forestTargets.push(new T.Vector3(...canopy.arch).add(new T.Vector3(0, 2.1, 0)))
   const targets = ['start', 'left', 'right', 'gate', 'summit', 'near', 'far'].map(
     (key) => new T.Vector3(...places[key])
   )
   targets.push(new T.Vector3(...places.gate).add(new T.Vector3(1.56, 3.8, 0)))
+  const upperTargets = ['left', 'far', 'summit', 'gate'].map((key) => new T.Vector3(...places[key]))
+  upperTargets.push(targets.at(-1), new T.Vector3(...gripPosition(1)))
   const screenX = new T.Vector3(),
     screenY = new T.Vector3(),
     eye = new T.Vector3()
@@ -54,29 +70,41 @@ async function play() {
   }
   window.addEventListener('resize', resize)
   resize()
-  function frame() {
+  function frame(yaw) {
     const rear = smooth(Math.max(0, Math.cos(angle - angleFor(2))))
-    const basePitch = elevation + 0.46 * rear
+    const basePitch = state.forest ? forestPitch : elevation + 0.46 * rear
     const {
       approach,
-      reveal,
+      lift,
+      orbit,
       yaw: a,
       pitch,
     } = state.passage
-      ? followThrough(state.passage, angle, basePitch)
-      : { approach: 0, reveal: 0, yaw: angle, pitch: basePitch }
+      ? followThrough(state.passage, yaw, basePitch)
+      : { approach: 0, yaw, pitch: basePitch }
     eye.set(Math.sin(a) * Math.cos(pitch), Math.sin(pitch), Math.cos(a) * Math.cos(pitch))
     screenX.set(Math.cos(a), 0, -Math.sin(a))
     screenY.crossVectors(eye, screenX)
-    const xs = targets.map((p) => p.dot(screenX)),
-      ys = targets.map((p) => p.dot(screenY))
-    const left = Math.min(...xs) - 2.04,
+    const bounds = state.forest ? forestTargets : targets
+    const xs = bounds.map((p) => p.dot(screenX)),
+      ys = bounds.map((p) => p.dot(screenY))
+    let left = Math.min(...xs) - 2.04,
       right = Math.max(...xs) + 1.96
-    const top = Math.max(...ys) + 2.38,
+    let top = Math.max(...ys) + 2.38,
       bottom = Math.min(...ys) - 1.94
-    const h = Math.max(top - bottom, ((right - left) * height) / width) / zoom
+    if (railFocus > 0) {
+      const blend = smooth(railFocus)
+      const x = upperTargets.map((p) => p.dot(screenX)),
+        y = upperTargets.map((p) => p.dot(screenY))
+      left = T.MathUtils.lerp(left, Math.min(...x) - 2.28, blend)
+      right = T.MathUtils.lerp(right, Math.max(...x) + 2.28, blend)
+      top = T.MathUtils.lerp(top, Math.max(...y) + 1.52, blend)
+      bottom = T.MathUtils.lerp(bottom, Math.min(...y) - 1.67, blend)
+    }
+    const bloom = state.ending ? Math.sin((Math.PI * state.ending) / floweringDuration) ** 2 : 0
+    const h = Math.max(top - bottom, ((right - left) * height) / width) / (zoom + 0.83 * bloom)
     const catPos = cat.scene.position
-    const follow = clamp(1 - 1 / zoom + 0.04)
+    const follow = clamp(1 - 1 / zoom + 0.04 + bloom * 0.78)
     const centerX = T.MathUtils.lerp((left + right) / 2, catPos.dot(screenX), follow)
     const centerY = T.MathUtils.lerp((top + bottom) / 2, catPos.dot(screenY) + 0.76, follow)
     const center = screenX
@@ -89,23 +117,26 @@ async function play() {
     // comes down to Minoky's height, preserving framing at the focus plane.
     if (approach > 0.001) {
       camera = dolly
-      const stride = smooth(clamp(state.passage.travel / 3.1))
-      center.lerp(catPos.clone().add(new T.Vector3(0, 1.03 - 0.17 * stride, -0.12)), approach)
-      const door = clamp(1.31 / aspect, 1.86, 3.1)
-      const half = T.MathUtils.lerp(
-        h / 2,
-        T.MathUtils.lerp(door, 1.88, stride) + 1.14 * reveal,
-        approach
-      )
-      const tan = 0.625 * approach
+      const { travel, returning } = state.passage
+      const stride = smooth(clamp(travel / (returning ? 1.65 : 3.1)))
+      const focus = catPos.clone().add(new T.Vector3(0, 0.96 - 0.31 * stride, 0))
+      center.lerp(focus, approach)
+      const door = clamp(1.15 / aspect, 1.72, 2.6)
+      const close = T.MathUtils.lerp(door, returning ? 1.47 : 1.86, returning ? lift : stride)
+      // The summit is shallow. Tilt up and widen the lens to clear the
+      // jamb before swinging around, keeping the cat in the frame.
+      const swing = returning ? smooth(clamp((orbit - 0.43) / 0.5)) : orbit
+      const half = T.MathUtils.lerp(h / 2, close + 0.72 * swing, approach)
+      const tan = (0.625 + 0.25 * lift * (1 - swing)) * approach
       const distance = half / tan
       camera.fov = 2 * T.MathUtils.radToDeg(Math.atan(tan))
       camera.near = Math.max(0.035, distance - 42)
-      camera.far = distance + 110
+      camera.far = distance + 180
       camera.aspect = aspect
       camera.position.copy(center).addScaledVector(eye, distance)
     } else {
       camera = overview
+      camera.far = 180
       px = height / h
       camera.position.copy(center).addScaledVector(eye, 48)
       camera.right = width / px / 2
@@ -116,91 +147,137 @@ async function play() {
     camera.lookAt(center)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    cat.visibility(stage.city, eye, camera, approach > 0.45)
+    stage.animate(time, state, cat.scene, motion.pose, a - forestAngle(0))
+    cat.visibility(state.forest ? stage.forest : stage.city, eye, camera, approach > 0.45)
     mist.style.opacity = motes.style.opacity = 1 - approach
-    if (state.ending > 0.35 && menu.screen === 'playing') menu.finish()
   }
   function project(point) {
     const v = new T.Vector3(...point).project(camera)
     return new T.Vector2(((1 + v.x) * width) / 2, ((1 - v.y) * height) / 2)
   }
 
-  // Select a platform or an accessible end of the tapped span. A tolerance
-  // in CSS pixels keeps the narrow steps usable on small touch screens.
-  function pick(x, y) {
-    const p = new T.Vector2(x, y)
-    const at = (key) => project(places[key])
-    const near = (a, b) => {
-      const ab = b.clone().sub(a)
-      const t = clamp(p.clone().sub(a).dot(ab) / ab.lengthSq())
-      return a.clone().addScaledVector(ab, t).distanceTo(p)
+  // Derive the rail stroke and the crank plane from the actual camera.
+  // The same hand travel works at any zoom and in either orientation.
+  function handles() {
+    if (!state.forest)
+      return {
+        slider: project(gripPosition(state.fold)),
+        top: project(gripPosition(0)),
+        bottom: project(gripPosition(1)),
+      }
+    const [x, y, z] = spindle
+    const dial = (dx, dy, dz = 0) => project(worldPoint([x + dx, y + dy, z + dz]))
+    const a = state.tree.shaft * turn
+    const { dew, wheel } = stage.handles()
+    return {
+      dew: project(dew),
+      wheel: project(wheel),
+      knob: dial(0.78 * Math.cos(a), -0.78 * Math.sin(a), 0.84),
+      axle: dial(0, 0, 0.84),
+      right: dial(1, 0),
+      down: dial(0, -1),
     }
-    const tolerance = Math.max(22, px * 0.86)
-    const [gx, gy, gz] = places.gate
-    const gateDistance = near(at('gate'), project([gx, gy + 2.6, gz]))
-    if (gateDistance < tolerance && gateDistance < at('summit').distanceTo(p)) return 'gate'
-    const pads = ['start', 'right', 'left', 'summit']
-    pads.sort((a, b) => at(a).distanceTo(p) - at(b).distanceTo(p))
-    if (at(pads[0]).distanceTo(p) < tolerance) return pads[0]
+  }
+  function objectAt(x, y) {
+    const p = new T.Vector2(x, y)
+    const h = handles()
+    if (!state.forest) {
+      return (state.view === 0 || state.view === 1) &&
+        h.slider.distanceTo(p) < Math.max(16, px * 0.48)
+        ? 'slider'
+        : null
+    }
+    if (h.dew.distanceTo(p) < Math.max(12, px * 0.39)) return 'dew'
     if (
-      state.fold === 0 &&
-      near(at('summit'), project([gx, gy - 3, places.summit[2] + 0.86])) < tolerance
+      h.wheel.distanceTo(p) < Math.max(16, px * 1.1) ||
+      h.knob.distanceTo(p) < Math.max(10, px * 0.3)
     )
-      return 'summit'
-    const spans = edges
-      .filter((e) => e.view == null && e.to !== 'gate' && (!e.folding || state.fold === 1))
-      .map((e) => ({
-        ...e,
-        dist: near(at(e.from), at(e.to)),
-      }))
-      .sort((a, b) => a.dist - b.dist)
-    const edge = spans[0]
-    if (edge.dist > tolerance) return null
-    if (edge.stairs) return state.node === edge.to ? edge.from : edge.to
-    if (state.view === 1) return ['left', 'summit'].includes(state.node) ? 'right' : 'left'
-    return edge.from
+      return 'wheel'
+    return null
+  }
+  function controlGesture(kind, x, y) {
+    const h = handles()
+    if (kind === 'slider') {
+      const stroke = h.bottom.y - h.top.y
+      return (u, v) => (v - y) / stroke
+    }
+    const u = h.right.sub(h.wheel),
+      v = h.down.sub(h.wheel)
+    const area = u.cross(v)
+    const start = new T.Vector2(x, y)
+    // A thumb over the hub can wind the shaft by scrubbing sideways.
+    const onKnob = start.distanceTo(h.knob) < px * 0.3
+    if ((!onKnob && start.distanceTo(h.wheel) < px * 0.35) || Math.abs(area) < px * px * 0.18)
+      return (x2) => (x2 - x) / Math.max(36, px * 1.5)
+    const axis = onKnob ? h.axle : h.wheel
+    function phase(a, b) {
+      const offset = new T.Vector2(a, b).sub(axis)
+      if (offset.length() < px * 0.15) return null
+      return Math.atan2(u.cross(offset) / area, offset.cross(v) / area)
+    }
+    let last = phase(x, y),
+      amount = 0
+    return (a, b) => {
+      const current = phase(a, b)
+      if (current !== null && last !== null) {
+        const delta = current - last
+        amount += Math.atan2(Math.sin(delta), Math.cos(delta)) / turn
+      }
+      last = current
+      return amount
+    }
   }
   function tap(x, y) {
-    if (state.ending) {
-      cat.look()
-      sound.note(659)
-      return
-    }
-    const goal = pick(x, y)
-    if (goal === null) {
-      const ray = new T.Raycaster()
-      ray.setFromCamera({ x: (x * 2) / width - 1, y: 1 - (y * 2) / height }, camera)
-      const hit = ray.intersectObject(stage.city, true).find((h) => !h.object.isSprite)
-      if (hit) stage.touch(hit.point.toArray(), time)
-    }
-    motion.tap(goal, time)
+    if (state.ending) return
+    if (objectAt(x, y) === 'dew') return motion.dew()
+    motion.tap(pickPath(state, motion.points, project, new T.Vector2(x, y), px))
   }
-
   function settle(index) {
     snap = { index, from: angle, start: time }
     cat.look()
   }
-  const blocked = () =>
-    menu.screen !== 'playing' || motion.walking || !!snap || state.unfolding || state.ending > 0
+  const blocked = (allowOrbit = false) =>
+    menu.screen !== 'playing' ||
+    !!state.passage ||
+    motion.busy ||
+    (motion.walking && !(allowOrbit && motion.canOrbit)) ||
+    !!snap ||
+    state.ending > 0
+  let pauseTimer
   const span = () => {
     const [a, b] = pointers.values()
     return Math.hypot(a.x - b.x, a.y - b.y)
   }
   canvas.addEventListener('pointerdown', (e) => {
+    if (gesture?.control && pointers.size) return
     if (
       menu.title ||
       menu.screen === 'pause' ||
       e.button !== 0 ||
       pointers.size >= 2 ||
-      (blocked() && !state.ending)
+      (blocked(true) && !motion.walking && !state.ending)
     )
       return
     sound.start()
     canvas.setPointerCapture(e.pointerId)
     const { clientX: x, clientY: y } = e
     pointers.set(e.pointerId, { x, y })
-    if (pointers.size === 1) gesture = { x, y, angle }
-    else Object.assign(gesture, { pinch: true, zoom, distance: Math.max(1, span()) })
+    clearTimeout(pauseTimer)
+    if (pointers.size === 1) {
+      const element = objectAt(x, y)
+      gesture = { x, y, angle, element }
+      if (element === 'slider' || element === 'wheel') {
+        if (motion.engage(element)) gesture.control = controlGesture(element, x, y)
+        return
+      }
+      pauseTimer = setTimeout(() => {
+        if (gesture && !gesture.drag && !gesture.pinch && menu.screen === 'playing') {
+          pointers.clear()
+          gesture = null
+          menu.pause()
+        }
+      }, 650)
+    } else Object.assign(gesture, { pinch: true, zoom, distance: Math.max(1, span()) })
   })
   canvas.addEventListener('pointermove', (e) => {
     if (!pointers.has(e.pointerId) || state.ending) return
@@ -210,17 +287,37 @@ async function play() {
       if (pointers.size === 2) zoom = clamp((gesture.zoom * span()) / gesture.distance, 0.86, 1.8)
       return
     }
+    if (gesture.control) {
+      motion.drag(gesture.control(x, y))
+      return
+    }
     if (Math.hypot(x - gesture.x, y - gesture.y) > 7) gesture.drag = true
-    if (gesture.drag)
+    if (gesture.drag && !blocked(true) && !['wheel', 'slider'].includes(gesture.element))
       angle =
         gesture.angle - turn * clamp((x - gesture.x) / Math.min(width * 0.46, 310), -1.45, 1.45)
   })
   function release(e) {
     if (!pointers.delete(e.pointerId) || pointers.size) return
-    if (gesture.drag && !state.ending) settle(Math.round((angleFor(0) - angle) / turn))
-    else if (!gesture.pinch && e.type === 'pointerup') tap(e.clientX, e.clientY)
+    clearTimeout(pauseTimer)
+    if (gesture.control) {
+      if (e.type === 'pointerup') motion.drag(gesture.control(e.clientX, e.clientY))
+      motion.release(e.type !== 'pointerup')
+    } else if (!['wheel', 'slider'].includes(gesture.element)) {
+      if (gesture.drag && !blocked(true) && !gesture.pinch)
+        settle(Math.round((angleFor(0) - angle) / turn))
+      else if (!gesture.drag && !gesture.pinch && e.type === 'pointerup' && !blocked())
+        tap(e.clientX, e.clientY)
+    }
     gesture = null
   }
+  function cancelControl() {
+    if (!gesture?.control) return
+    motion.release(true)
+    pointers.clear()
+    gesture = null
+  }
+  window.addEventListener('blur', cancelControl)
+  document.addEventListener('visibilitychange', cancelControl)
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
     canvas.addEventListener(type, release)
   canvas.addEventListener(
@@ -232,7 +329,8 @@ async function play() {
     { passive: false }
   )
   window.addEventListener('keydown', (e) => {
-    if (blocked() || gesture) return
+    if (e.key === 'Escape') cancelControl()
+    if (blocked(true) || gesture) return
     if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
       sound.start()
       settle(Math.round((angleFor(0) - angle) / turn) + (e.key === 'ArrowRight' ? 1 : -1))
@@ -244,11 +342,12 @@ async function play() {
       pointers.clear()
       snap = gesture = null
       zoom = 1
+      railFocus = 0
       angle = angleFor(0)
-      const crossing = id === 'crossing'
-      motion = createMotion(cat, stage, sound, crossing)
+      motion = createMotion(cat, stage, sound, id)
       state = motion.state
-      if (crossing) motion.tap('gate', time)
+      if (id === 'crossing') motion.tap('gate')
+      else if (state.forest) sound.chord([293.66, 392, 587.33])
       else sound.chord([110, 164.81, 329.63])
     },
     suspend() {
@@ -285,6 +384,7 @@ async function play() {
     previous = now
     if (menu.screen === 'pause' || document.hidden) return
     if (menu.title) {
+      sound.ambience(false, time)
       mist.style.opacity = motes.style.opacity = 1
       title(renderer, width, height, dt)
       return
@@ -303,20 +403,35 @@ async function play() {
       }
     }
     time += dt
+    sound.ambience(stage.portal.inside, time)
     if (snap) {
       const t = clamp((time - snap.start) / 0.32)
       angle = T.MathUtils.lerp(snap.from, angleFor(snap.index), smooth(t))
       if (t === 1) {
         state.view = viewFor(snap.index)
-        if (state.view === 1) sound.chord([329.63, 494, 659])
+        if (!state.forest && state.view === 1) sound.chord([329.63, 494, 659])
         else sound.note(196)
         snap = null
       }
     }
-    motion.update(dt, time, angle)
-    stage.animate(time, state, cat.scene, motion.pose)
-    frame()
-    stage.portal.draw(renderer, camera, state.passage, time)
+    const before = state.forest
+    const yaw = state.forest ? angle - angleFor(0) + forestAngle(0) : angle
+    const completed = state.completed
+    motion.update(dt, time, yaw)
+    if (!completed && state.completed) menu.finish()
+    if (before !== state.forest) {
+      angle = angleFor(0)
+      zoom = 1
+      menu.arrive(state.forest)
+    }
+    // The plate brings the handle and the doorway into the same closer
+    // composition. Keep the projection still while a hand is on the rail.
+    if (!gesture && !motion.busy) {
+      const onPlate = !state.forest && state.node === 'left' && !motion.walking && !state.passage
+      railFocus = clamp(railFocus + ((onPlate ? 1 : -1) * dt) / 0.91)
+    }
+    frame(yaw)
+    stage.portal.draw(renderer, camera, state.passage, time, false, state.forest)
   }
   if (import.meta.env.DEV && location.search.includes('test')) {
     window.minoky = () => ({
@@ -324,16 +439,19 @@ async function play() {
       screen: menu.screen,
       time,
       inside: stage.portal.inside,
+      arrival: !!state.passage,
       world: cat.scene.position.toArray(),
       camera: camera.position.toArray(),
       moving: motion.walking,
+      busy: motion.busy,
+      handles: Object.fromEntries(Object.entries(handles()).map(([k, p]) => [k, p.toArray()])),
       snapping: !!snap,
       zoom,
       pixelRatio: renderer.getPixelRatio(),
       backend: renderer.backend.constructor.name,
       cat: project(cat.scene.position.toArray()).toArray(),
       targets: Object.fromEntries(
-        Object.entries(places).map(([k, p]) => [k, project(p).toArray()])
+        Object.entries(motion.points).map(([k, p]) => [k, project(p).toArray()])
       ),
     })
   }

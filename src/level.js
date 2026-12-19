@@ -17,6 +17,13 @@ export const places = {
 }
 export const forestWalk = places.gate[2] - places.clearing[2]
 export const radius = 0.8
+// Front face of the upper pier. Only the grip moves along this slot.
+export const railTravel = 2.77
+export const gripPosition = (fold) => [
+  places.summit[0] - 1.13,
+  places.summit[1] - 0.67 - railTravel * fold,
+  places.summit[2] + radius + 0.23,
+]
 export const steps = 15
 export const flight = places.start[2] - places.right[2] - 2 * radius
 export const treadDepth = flight / steps
@@ -33,13 +40,19 @@ export const edges = [
 // The passage over the seam has zero screen length. Only its two adjoining
 // platforms can be destinations, never a point in the empty space.
 export function route(origin, goal, view, open) {
+  return findPath(origin, goal, ascentEdges(view, open))
+}
+
+export function ascentEdges(view, open) {
+  return edges.filter((e) => (e.view === undefined || e.view === view) && (!e.folding || open))
+}
+
+export function findPath(origin, goal, links) {
   const seen = new Set([origin])
   const queue = [[origin, []]]
   for (const [node, path] of queue) {
     if (node === goal) return path
-    for (const edge of edges) {
-      if (edge.view !== undefined && edge.view !== view) continue
-      if (edge.folding && !open) continue
+    for (const edge of links) {
       const next = edge.from === node ? edge.to : edge.to === node ? edge.from : null
       if (!next || seen.has(next)) continue
       seen.add(next)
@@ -52,11 +65,17 @@ export function route(origin, goal, view, open) {
 export const smooth = (t) => t * t * (3 - 2 * t)
 export const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
 
-export function sample(edge, t) {
-  const a = places[edge.from],
-    b = places[edge.to]
+export function sample(edge, t, points = places) {
+  const a = points[edge.from],
+    b = points[edge.to]
   const p = a.map((value, i) => value + (b[i] - value) * t)
   if (edge.stairs) {
+    if (edge.base) {
+      const base = points[edge.base]
+      const u = clamp((base[2] - p[2] - radius + treadDepth / 2) / flight)
+      p[1] = base[1] + u * steps * rise
+      return p
+    }
     const length = Math.abs(b[2] - a[2])
     // A tread is already one riser high at its leading edge. The body
     // follows the centres of the treads, with its feet sampled separately.

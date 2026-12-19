@@ -5,6 +5,8 @@ import { buildComplex } from './complex.js'
 import { buildShafts } from './shafts.js'
 import { createPortal } from './portal.js'
 import { plantGarden } from './garden.js'
+import { buildTree } from './tree.js'
+import { forestAngle, worldPoint } from './forest.js'
 
 export async function createStage() {
   const scene = new T.Scene(),
@@ -24,8 +26,13 @@ export async function createStage() {
     })
   )
   const mechanism = buildComplex(city, concrete, oxide)
-  const garden = plantGarden(forest)
+  plantGarden(forest)
   const portal = createPortal(scene, city, forest, buildShafts(concrete))
+  const grove = new T.Group()
+  forest.add(grove)
+  grove.rotation.y = forestAngle(0)
+  grove.position.set(...worldPoint([0, 0, 0])).sub(forest.position)
+  const tree = buildTree(grove)
   forest.visible = false
   const shadow = flat(glowMap, 1.46, 0.85, 0x140f1c)
   shadow.scale.x = 0.62
@@ -42,33 +49,17 @@ export async function createStage() {
     scene.add(pad)
     return pad
   })
-  const ripple = new T.Mesh(
-    new T.RingGeometry(0.45, 0.49, 48),
-    new T.MeshBasicMaterial({
-      transparent: true,
-      depthWrite: false,
-      color: 0xffefbd,
-      side: T.DoubleSide,
-    })
-  )
-  ripple.rotation.x = -Math.PI / 2
-  ripple.visible = false
-  scene.add(ripple)
-  let touched = -10
-  function touch(point, time) {
-    touched = time
-    ripple.position.set(...point)
-    ripple.position.y += 0.047
-  }
-
-  function animate(time, state, cat, pose) {
+  function animate(time, state, cat, pose, yaw) {
     mechanism(time, state)
-    garden(time)
+    if (!state.preview) tree.update(time, state, cat, yaw)
+    if (state.forest) forest.updateMatrixWorld()
     shadow.position.copy(cat.position)
     shadow.position.y += 0.029
     shadow.rotation.z = cat.rotation.y
     shadow.material.opacity = 0.66 * (1 - clamp(Math.abs(pose.pitch) * 2))
-    const sunlight = state.passage ? smooth(clamp((state.passage.travel + 1) / 2)) : 0
+    const sunlight = state.passage
+      ? smooth(clamp((state.passage.travel * (state.passage.returning ? -1 : 1) + 1) / 2))
+      : Number(!!state.forest)
     cast.material.opacity = 0.63 * sunlight
     cast.position.copy(cat.position)
     cast.position.x -= 0.21
@@ -84,10 +75,6 @@ export async function createStage() {
       pad.rotation.z = cat.rotation.y + foot.yaw
       pad.material.opacity = 0.78 * clamp(1 - 8 * foot.lift)
     }
-    const t = (time - touched) * 1.8
-    ripple.visible = !state.preview && t >= 0 && t < 1
-    ripple.scale.setScalar(0.32 + t)
-    ripple.material.opacity = clamp(1 - t)
   }
-  return { scene, city, forest, portal, touch, animate }
+  return { scene, city, forest, portal, animate, handles: tree.handles }
 }

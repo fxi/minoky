@@ -51,7 +51,11 @@ export async function createCat() {
       city.visible &&
       sight
         .intersectObject(city, true)
-        .some((hit) => !hit.object.isSprite && !hit.object.material.transparent)
+        .some(({ object }) => {
+          if (object.isSprite || object.material.transparent) return false
+          for (let part = object; part; part = part.parent) if (!part.visible) return false
+          return true
+        })
     if (behind !== hidden) {
       for (const [mesh, mat] of parts) mesh.material = behind ? silhouette : mat
       hidden = behind

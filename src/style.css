@@ -36,6 +36,13 @@ canvas {
   background: linear-gradient(transparent 78%, #4f464423 89%, #100e10b8 103%),
     radial-gradient(ellipse at 50% 48%, transparent 55%, #070507a6);
 }
+#world[data-forest='true'] #mist {
+  background: radial-gradient(ellipse at 48% 42%, transparent 52%, #08251e68);
+}
+#world[data-forest='true'] #motes i {
+  background: #fffac4;
+  box-shadow: 0 0 5px #ffee7a;
+}
 #motes i {
   position: absolute;
   width: 2px;
@@ -99,19 +106,10 @@ button svg {
   color: white;
   border-color: #ffa96a;
 }
-#mute,
-#pause,
-#finish {
+#mute {
   position: absolute;
   top: max(18px, env(safe-area-inset-top));
   right: max(18px, env(safe-area-inset-right));
-}
-#finish {
-  display: flex;
-  gap: 14px;
-}
-#finish .icon {
-  background: #211e188a;
 }
 #cross,
 #mute[aria-pressed='true'] #waves {
@@ -225,7 +223,8 @@ h1 svg {
   color: #ff9957;
   margin-right: 1em;
 }
-#complete {
+#complete,
+#forestComplete {
   width: 1.25em;
   margin-left: 1em;
   color: #ff9957;
@@ -256,7 +255,7 @@ h1 svg {
 #world:not([data-screen='loading']) .loading {
   display: none;
 }
-#world:not([data-screen='playing']):not([data-screen='end']) #game {
+#world:not([data-screen='playing']) #game {
   pointer-events: none;
 }
 #title:not([hidden]) {

@@ -10,9 +10,15 @@ const corner = 0.48
 // step overlaps the last few degrees of rotation.
 const ramp = (s) => (s >= 0.09 ? s : Math.max(0, s + 0.09) ** 2 / 0.36)
 
-// Measure all four contacts in the same continuous space. Only the root
-// changes depth when it crosses the impossible bridge.
-export function makeTrack(path, facing) {
+// All joins are aligned along the orthographic sightline. The higher lip
+// is closer to the eye. Keep the entire cat at that depth while its body
+// straddles a join, including the reach of the nose and trailing tail.
+const noseReach = 0.82
+const tailReach = 1.16
+
+// Measure all four contacts in the same continuous space. The depth
+// transfer is independent of the distance clock used for paws and sound.
+export function makeTrack(path, facing, points = places) {
   const segments = []
   const seams = []
   let offset = [0, 0, 0],
@@ -20,11 +26,12 @@ export function makeTrack(path, facing) {
     pivot = 0,
     rotation = 0
   for (const edge of path) {
-    const a = places[edge.from],
-      b = places[edge.to]
+    const a = points[edge.from],
+      b = points[edge.to]
     if (edge.view !== undefined) {
       offset = offset.map((n, i) => n + b[i] - a[i])
-      seams.push({ at: length, offset })
+      const transfer = length + (b[1] > a[1] ? -noseReach : tailReach)
+      seams.push({ at: length, transfer, offset })
       continue
     }
     const dx = b[0] - a[0],
@@ -36,13 +43,30 @@ export function makeTrack(path, facing) {
       pivot = Math.abs(rotation) * 0.41
       length = pivot
     }
-    segments.push({ edge, offset, yaw, start: length, end: length + span, dx: dx / span, dz: dz / span })
+    segments.push({
+      edge,
+      offset,
+      yaw,
+      start: length,
+      end: length + span,
+      dx: dx / span,
+      dz: dz / span,
+    })
     length += span
   }
+  // Short stops next to a lip can start or end inside the normal
+  // clearance distance. Keep both resting poses on their actual banks.
+  for (const seam of seams) seam.transfer = clamp(seam.transfer, 0, length)
   // Synchronise the first forepaw with a tread, regardless of how far
   // Minoky had to pivot before starting to walk.
   const flights = segments.filter(({ edge }) => edge.stairs)
-  const origin = flights.length ? flights[0].start + radius - 0.25 * treadDepth : 0
+  const first = flights[0]
+  let origin = first ? first.start + radius - 0.25 * treadDepth : 0
+  if (first?.edge.base) {
+    const z = points[first.edge.from][2]
+    const bottom = points[first.edge.base][2]
+    origin -= first.dz < 0 ? bottom - z : z - (bottom - 2 * radius - steps * treadDepth)
+  }
   // On a continuous two-flight walk, spread the fractional stride left
   // over from the first flight across the bridge, preserving both beats.
   const bridge = flights.length === 2 ? flights[1].start - flights[0].end : 0
@@ -50,12 +74,14 @@ export function makeTrack(path, facing) {
   const correction = Math.round(span / stride) * stride - span
   const clock = (s) => s - origin + (bridge ? correction * clamp((s - flights[0].end) / bridge) : 0)
   const station = (d) =>
-    d + origin - (bridge ? correction * clamp((d + origin - flights[0].end) / (bridge + correction)) : 0)
+    d +
+    origin -
+    (bridge ? correction * clamp((d + origin - flights[0].end) / (bridge + correction)) : 0)
   function at(distance) {
     const s = clamp(pivot + ramp(distance - pivot) - ramp(distance - length), pivot, length)
     const segment = segments.find((item) => s <= item.end)
     const { edge, start, end, offset } = segment
-    const [x, y, z] = sample(edge, (s - start) / (end - start))
+    const [x, y, z] = sample(edge, (s - start) / (end - start), points)
     const p = { x: x - offset[0], y: y - offset[1], z: z - offset[2], yaw: segment.yaw }
     if (pivot && distance < pivot + 0.09) {
       p.yaw = facing + rotation * clamp((ramp(distance) - ramp(distance - pivot)) / pivot)
@@ -64,11 +90,14 @@ export function makeTrack(path, facing) {
       for (let i = 1; i < segments.length; i++) {
         const prev = segments[i - 1],
           next = segments[i]
-        if (Math.abs(s - next.start) >= corner || Math.abs(wrap(next.yaw - prev.yaw)) < 0.01) continue
-        const u = (s - next.start + corner) / (2 * corner)
-        const node = places[next.edge.from]
-        p.x = node[0] - offset[0] + corner * (next.dx * u * u - prev.dx * (1 - u) ** 2)
-        p.z = node[2] - offset[2] + corner * (next.dz * u * u - prev.dz * (1 - u) ** 2)
+        if (Math.abs(s - next.start) >= corner || Math.abs(wrap(next.yaw - prev.yaw)) < 0.01)
+          continue
+        const bend = Math.min(corner, prev.end - prev.start, next.end - next.start)
+        if (Math.abs(s - next.start) >= bend) continue
+        const u = (s - next.start + bend) / (2 * bend)
+        const node = points[next.edge.from]
+        p.x = node[0] - offset[0] + bend * (next.dx * u * u - prev.dx * (1 - u) ** 2)
+        p.z = node[2] - offset[2] + bend * (next.dz * u * u - prev.dz * (1 - u) ** 2)
         p.yaw = Math.atan2(-mix(prev.dx, next.dx, u), -mix(prev.dz, next.dz, u))
       }
     }
@@ -81,9 +110,27 @@ export function makeTrack(path, facing) {
     const forward = leg < 2 ? 0.268 : -0.254
     p.x += lateral * Math.cos(p.yaw) - forward * Math.sin(p.yaw)
     p.z -= forward * Math.cos(p.yaw) + lateral * Math.sin(p.yaw)
+    // Sample the sloping branch at each contact, including a pivot
+    // partway up a ramp. Flat surfaces and stair risers are independent.
+    const contact = segments.find((item) => s <= item.end) || segments.at(-1)
+    const a = points[contact.edge.from],
+      b = points[contact.edge.to]
+    if (!contact.edge.stairs && a[1] !== b[1]) {
+      const along =
+        (p.x + contact.offset[0] - a[0]) * contact.dx +
+        (p.z + contact.offset[2] - a[2]) * contact.dz
+      p.y = a[1] + (along * (b[1] - a[1])) / (contact.end - contact.start) - contact.offset[1]
+    }
+    // A pivot consumes stride time without leaving the tread. Sample
+    // its floor at the first station, even during the initial half turn.
+    const ground = clamp(s, pivot, length)
     for (const { edge, offset, start, end } of segments) {
-      if (!edge.stairs || s < start - 0.4 || s > end + 0.4) continue
-      const base = places[edge.from][1] < places[edge.to][1] ? places[edge.from] : places[edge.to]
+      if (!edge.stairs || ground < start - 0.4 || ground > end + 0.4) continue
+      const base = edge.base
+        ? points[edge.base]
+        : points[edge.from][1] < points[edge.to][1]
+        ? points[edge.from]
+        : points[edge.to]
       const lip = base[2] - offset[2] - radius
       const index = Math.floor((lip - p.z) / treadDepth)
       if (index >= 0 && index < steps) {
@@ -110,7 +157,8 @@ export function makeTrack(path, facing) {
     // Move the toes over the edge after the lift, and the heels away
     // before the descent. The last transfer may be only one riser high.
     const u = smooth(dy > 0 ? t ** 1.26 : dy < 0 ? 1 - (1 - t) ** 1.24 : t)
-    const lift = t === 1 ? 0 : Math.sin(Math.PI * t) * clamp(Math.hypot(b.x - a.x, b.z - a.z) / 0.24)
+    const lift =
+      t === 1 ? 0 : Math.sin(Math.PI * t) * clamp(Math.hypot(b.x - a.x, b.z - a.z) / 0.24)
     const power = Math.abs(dy) < rise * 1.5 ? 3.5 : 2
     const v = dy > 0 ? 1 - (1 - t) ** power : dy < 0 ? t ** power : u
     return {
@@ -124,12 +172,13 @@ export function makeTrack(path, facing) {
 
   function pose(s) {
     const p = at(s)
-    const offset = seams.findLast((seam) => s >= seam.at)?.offset ?? [0, 0, 0]
+    const offset = seams.findLast((seam) => s >= seam.transfer)?.offset ?? [0, 0, 0]
     const ahead = at(s + 0.295),
       behind = at(s - 0.295)
     const pitch = Math.atan2(ahead.y - behind.y, 0.59)
     const feet = phases.map((_, i) => foot(s, i))
-    const weight = smooth(clamp((s + settle) / stride)) * smooth(clamp((length + settle - s) / stride))
+    const weight =
+      smooth(clamp((s + settle) / stride)) * smooth(clamp((length + settle - s) / stride))
     return {
       position: [p.x + offset[0], p.y + offset[1], p.z + offset[2]],
       yaw: p.yaw,

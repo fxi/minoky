@@ -5,7 +5,8 @@ import { Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { articulate } from '../src/body.js'
 import { makeTrack, settle, wrap } from '../src/gait.js'
-import { places, radius, rise, steps, treadDepth, route, clamp } from '../src/level.js'
+import { places, radius, rise, steps, treadDepth, route, clamp, edges } from '../src/level.js'
+import { journey } from '../src/navigation.js'
 
 const up = new Vector3(0, 1, 0)
 const view = new Vector3(-1, 0.75, 1).normalize()
@@ -92,5 +93,76 @@ test('the cat mesh clears the risers on both staircases in both directions', asy
       })
     }
     assert.equal(visited.size, steps * 2)
+  }
+})
+
+test('the nearer lip never cuts through the animated cat on the Ascent in either direction', async () => {
+  const data = await readFile(new URL('../public/minoky.glb', import.meta.url))
+  const { scene } = await new GLTFLoader().parseAsync(
+    data.buffer.slice(data.byteOffset, data.byteOffset + data.length),
+    ''
+  )
+  const rig = articulate(scene)
+  const point = new Vector3()
+  const points = places
+  for (const [from, to] of [
+    ['right', 'left'],
+    ['left', 'right'],
+  ]) {
+    const path = route(from, to, 1, true)
+    const track = makeTrack(path, 0, points)
+    const { at, transfer } = track.seams[0]
+    const a = new Vector3(...points[path[1].from])
+    const b = new Vector3(...points[path[1].to])
+    const [near, far, bank] = a.y > b.y ? [a, b, from] : [b, a, to]
+    const towardEye = near.clone().sub(far)
+    const inward = new Vector3(...points[bank]).sub(near).normalize()
+    const pos = (s) => new Vector3(...track.pose(s).position)
+    assert.ok(
+      pos(transfer + 0.001)
+        .sub(pos(transfer - 0.001))
+        .projectOnPlane(towardEye)
+        .length() < 0.0021
+    )
+    for (let s = at - 1.26; s <= at + 1.26; s += 0.025) {
+      const pose = track.pose(s)
+      scene.position.fromArray(pose.position)
+      rig.update(1 / 70, s, pose, 0)
+      scene.updateMatrixWorld(true)
+      if (scene.position.y >= near.y - 1e-6) continue
+      // Project each vertex onto the top of the nearer path. Anything
+      // behind that surface and past its lip would be hidden by depth testing.
+      scene.traverse((obj) => {
+        if (!obj.isMesh) return
+        const vertices = obj.geometry.attributes.position
+        for (let j = 0; j < vertices.count; j++) {
+          point.fromBufferAttribute(vertices, j).applyMatrix4(obj.matrixWorld)
+          if (point.y >= near.y) continue
+          point.addScaledVector(towardEye, (near.y - point.y) / towardEye.y)
+          if (point.sub(near).dot(inward) > 1e-6)
+            assert.fail(`${from} to ${to} obscures ${obj.name} at ${s - at} m from the join`)
+        }
+      })
+    }
+  }
+})
+
+test('a half turn from a stair stop keeps each planted paw on its own step', () => {
+  for (const edge of edges.filter((e) => e.stairs)) {
+    const rest = { ...edge, t: 0.5 }
+    const base = places[edge.from]
+    for (const next of [edge.from, edge.to]) {
+      const { path, points } = journey({ rest, fold: 1, view: 0 }, next, places)
+      const track = makeTrack(path, next === edge.to ? Math.PI : 0, points)
+      for (let s = -settle; s <= track.pivot; s += 0.04) {
+        const p = track.pose(s)
+        contacts(p).forEach((foot, i) => {
+          if (p.feet[i].lift > 0) return
+          const expected =
+            base[1] + rise * (1 + Math.floor((base[2] - radius - foot.z) / treadDepth))
+          assert.ok(Math.abs(foot.y - expected) < 1e-5)
+        })
+      }
+    }
   }
 })

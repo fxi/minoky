@@ -57,6 +57,7 @@ export function createMenu(sound, { start, resume, suspend, look }) {
   let screen = 'loading'
   let muted = get('mute')
   let complete = get('ascent')
+  let forestComplete = get('forest')
   let suspended = false
   let current = 'ascent'
   const isTitle = () => ['home', 'selection', 'cast'].includes(screen)
@@ -64,14 +65,14 @@ export function createMenu(sound, { start, resume, suspend, look }) {
   function show(next, focus) {
     screen = next
     world.dataset.screen = next
+    world.dataset.forest = String(current === 'forest' && !isTitle())
     el('title').hidden = !isTitle()
     for (const page of ['home', 'selection', 'cast']) el(page).hidden = next !== page
     el('break').hidden = next !== 'pause'
-    el('pause').hidden = next !== 'playing'
-    el('finish').hidden = next !== 'end'
     el('mute').hidden = !isTitle() && next !== 'pause'
     el('play').textContent = suspended ? 'Continue' : 'Play'
     el('complete').toggleAttribute('hidden', !complete)
+    el('forestComplete').toggleAttribute('hidden', !forestComplete)
     el('crossing').hidden = !complete
     syncAudio()
     if (focus) el(focus).focus({ preventScroll: true })
@@ -112,6 +113,7 @@ export function createMenu(sound, { start, resume, suspend, look }) {
   }
   el('play').onclick = el('resume').onclick = enter
   el('ascent').onclick = () => launch('ascent')
+  el('forest').onclick = () => launch('forest')
   el('crossing').onclick = () => launch('crossing')
   el('levels').onclick = () => navigate('selection', 'ascent')
   el('credits').onclick = () => navigate('cast', 'creditsBack')
@@ -121,8 +123,8 @@ export function createMenu(sound, { start, resume, suspend, look }) {
   document.querySelectorAll('.to-home').forEach((button) => {
     button.onclick = home
   })
-  el('restart').onclick = el('replay').onclick = () => launch(current)
-  el('pause').onclick = () => show('pause', 'resume')
+  el('restart').onclick = () => launch(current)
+  const pause = () => show('pause', 'resume')
   el('mute').onclick = () => {
     setMuted(!muted)
     save('mute', muted)
@@ -134,9 +136,8 @@ export function createMenu(sound, { start, resume, suspend, look }) {
   document.addEventListener('keydown', (e) => {
     if (e.altKey || e.metaKey || e.ctrlKey || e.repeat) return
     if (e.key === 'Escape') {
-      if (screen === 'playing') el('pause').click()
+      if (screen === 'playing') pause()
       else if (screen === 'pause') enter()
-      else if (screen === 'end') home()
       else if (screen !== 'home') document.querySelector('#' + screen + ' .back').click()
       else if (suspended) enter()
     }
@@ -156,18 +157,26 @@ export function createMenu(sound, { start, resume, suspend, look }) {
   if (muted) setMuted(true)
   show('home')
   return {
+    pause,
     get screen() {
       return screen
     },
     get title() {
       return isTitle()
     },
-    finish() {
-      if (!complete) {
+    arrive(forest) {
+      current = forest ? 'forest' : 'ascent'
+      world.dataset.forest = String(forest)
+      if (forest && !complete) {
         complete = true
         save('ascent', true)
       }
-      show('end')
+    },
+    finish() {
+      if (!forestComplete) {
+        forestComplete = true
+        save('forest', true)
+      }
     },
   }
 }

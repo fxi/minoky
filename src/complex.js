@@ -1,7 +1,16 @@
 import * as T from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { feeder } from './shafts.js'
-import { places, steps, radius, rise, treadDepth, smooth, clamp } from './level.js'
+import {
+  places,
+  steps,
+  radius,
+  rise,
+  treadDepth,
+  railTravel,
+  gripPosition,
+  clamp,
+} from './level.js'
 import { masonry, canvasMap, flat, glowMap, halo } from './materials.js'
 
 const rust = ['#a97554', '#594132', '#d09470']
@@ -203,6 +212,44 @@ export function buildComplex(city, concrete, oxide) {
     )
     iron.block(x, 5.88, -3.737, 0.105, 0.16, 0.15, rust)
   }
+  // A captive steel handle running in a recessed guide beside the
+  // folded treads. The brass socket and end stops share its travel.
+  const [rx, top, rz] = gripPosition(0)
+  const bottom = top - railTravel
+  const mid = (top + bottom) * 0.5
+  iron.block(rx, mid, rz - 0.184, 0.214, railTravel + 0.41, 0.092, dark)
+  lamps.block(rx, mid, rz - 0.13, 0.111, railTravel + 0.2, 0.025, cable)
+  for (const side of [-1, 1]) {
+    iron.block(rx + side * 0.111, mid, rz - 0.129, 0.029, railTravel + 0.34, 0.042, edge)
+    for (const y of [top + 0.17, bottom - 0.16]) {
+      iron.block(rx, y, rz - 0.121, 0.33, 0.087, 0.107, rust)
+      lamps.place(
+        new T.CylinderGeometry(0.026, 0.026, 0.064, 6).rotateX(Math.PI / 2),
+        rx + side * 0.11,
+        y,
+        rz - 0.06,
+        dark
+      )
+    }
+  }
+  const socket = light(rx, bottom - 0.096, rz - 0.06, 0.24, 0.037, 0.06, 0.7)
+  const carriage = new T.Group()
+  city.add(carriage)
+  carriage.position.set(rx, top, rz)
+  const grip = (len, r, x, z, palette) => {
+    const geo = new T.CylinderGeometry(r, r, len, 16).rotateZ(Math.PI / 2)
+    carriage.add(lamps.place(geo, x, 0, z, palette, true))
+  }
+  carriage.add(iron.block(0, 0, -0.075, 0.154, 0.215, 0.174, rust, true))
+  grip(0.67, 0.101, 0, 0, dark)
+  grip(0.38, 0.106, 0, 0, edge)
+  for (const side of [-1, 1]) {
+    grip(0.062, 0.115, side * 0.212, 0, orange)
+    grip(0.078, 0.12, side * 0.328, 0, dark)
+    grip(0.021, 0.052, side * 0.373, 0, edge)
+  }
+  const handleLight = halo(carriage, [0, 0, 0.085], 0.91, 0xff7423, 0.2)
+  handleLight.material.depthTest = true
   const moving = []
   for (const [name, folds] of [
     ['start', false],
@@ -225,7 +272,17 @@ export function buildComplex(city, concrete, oxide) {
         step,
         folds
       )
-      if (folds) moving.push({ tread, end: tread.position.clone() })
+      if (folds) {
+        tread.add(lamps.block(0, 0.15, treadDepth / 2 + 0.003, 1.43, 0.037, 0.012, dark, true))
+        tread.add(lamps.block(0, 0.181, treadDepth / 2 + 0.009, 1.43, 0.017, 0.018, edge, true))
+        for (const side of [-1, 1]) {
+          const pin = new T.CylinderGeometry(0.068, 0.068, 0.078, 10).rotateZ(Math.PI / 2)
+          tread.add(lamps.place(pin, 0.739 * side, 0.071, 0, edge, true))
+          const bolt = new T.CylinderGeometry(0.037, 0.037, 0.018, 6).rotateZ(Math.PI / 2)
+          tread.add(lamps.place(bolt, 0.783 * side, 0.071, 0, dark, true))
+        }
+        moving.push({ tread, end: tread.position.clone() })
+      }
     }
   }
   const seams = []
@@ -336,15 +393,20 @@ export function buildComplex(city, concrete, oxide) {
   lamps.finish()
   lighting.finish()
   return (time, { fold, node, view }) => {
-    const active = node === 'left' && fold === 0
-    plate.position.y = 0.023 + ly - 0.012 * fold
-    pulse.material.opacity = active ? 0.52 + 0.28 * Math.sin(time * 4) : 0.16
-    indicator.color.set(active ? 0xffcf72 : fold ? 0x8e4d29 : 0xff7024)
+    const active = node === 'left'
+    carriage.position.y = top - railTravel * fold
+    socket.material.opacity = fold === 1 ? 0.93 : 0.25
+    handleLight.material.opacity = active && fold !== 1 ? 0.39 + 0.19 * Math.sin(3 * time) : 0.12
+    plate.position.y = 0.023 + ly - (active ? 0.012 : 0)
+    pulse.material.opacity = active && fold !== 1 ? 0.42 : 0.16
+    indicator.color.set(fold === 1 ? 0x8e4d29 : active ? 0xffcf72 : 0xff7024)
+    // One additional link leaves the wall at each tooth. The lower
+    // steps travel as a connected flight, including on the upstroke.
     moving.forEach(({ tread, end }, i) => {
-      const k = smooth(clamp(fold * 1.55 - ((steps - 1 - i) / steps) * 0.55))
-      tread.position.z = end.z - (1 - k) * (steps - i - 1) * treadDepth
-      tread.scale.x = 0.94 + 0.06 * k + (1 - k) * 0.003 * i
-      tread.scale.z = 0.74 + 0.26 * k + (1 - k) * 0.015 * i
+      const remaining = steps - i - 1
+      const links = clamp(fold * (steps - 1) - i, 0, remaining)
+      tread.position.z = end.z - (remaining - links) * (treadDepth - 0.0024)
+      tread.scale.x = 1 - (remaining - links) * 0.0012
     })
     for (const spot of seams)
       spot.material.opacity = (view === 1 ? 0.86 : 0.45) + 0.16 * Math.sin(time * 3)

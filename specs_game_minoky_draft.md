@@ -2,18 +2,19 @@
 
 December 19, 2026 · @fxi
 
-## Prototype 0.1 — The Ascent
+## Prototype 0.1 — The Ascent and The Magic Forest
 
 The first playable level sets the [visual and technical baseline](./README.md#baseline-for-future-levels) for future levels. Build every layer, from foreground to horizon, in 3D. Both hand-built and procedurally generated environments must remain coherent through rotation, perspective changes and shifts in gravity. Use illustrations for visual exploration during preproduction.
 
 - The industrial complex at night combines raw concrete, pipes, oxidized iron and orange lights. The distant towers are 3D structures. Stairs and walkways are reserved for playable routes. The [contact sheet](./_ref_design/planche.jpg) preserves the early studies.
-- The player climbs a staircase, finds the one angle that joins both halves of the bridge and reaches a plate with five slots. Pressing the plate unfolds the second staircase.
-- A rectangular doorway leads into a sunlit garden. Rotate around it to see the void behind it. The camera follows Minoky across the threshold in a single uninterrupted walk. The crossing is one-way and the clearing marks the end of the demo.
-- The camera snaps to four angles, 90° apart. A steeper rear angle keeps Minoky visible. The navigation graph defines connections, which the game evaluates at rest. The current walk finishes before the player can rotate the view again.
+- The player climbs a staircase, finds the one angle that joins both halves of the bridge and reaches a plate with five slots. The camera moves closer to the upper pier. Pulling a captive handle down its track unfolds the second staircase step by step. The handle locks while Minoky is on the stairs. Only the lower contact makes the entire flight walkable.
+- The Ascent and The Magic Forest share a doorway. From either approach, players see the other part of the world through the opening. The camera follows Minoky across the threshold in a single uninterrupted walk and pulls back to reveal the destination. The stairs, wheel, ferns and water retain their state when Minoky returns.
+- In The Magic Forest, a handwheel turns three fern bridges through their growth cycle. Each cup holds one fern still under the weight of Minoky or the water drop. The goal is to water all three cups and reach the loop in the upper branch with all three bridges open.
+- The camera snaps to four angles, 90° apart. A steeper rear angle keeps Minoky visible. The navigation graph defines connections, which the game evaluates at rest. The camera can turn during ordinary walks. The view stays fixed while crossing a perspective seam.
 - The first gesture starts the ambient sound. Audio cues for alignment, mechanisms and the crossing accompany visible changes. The whole route works in silence.
 - The title screen shows Minoky in the complex and offers Play, Levels and Credits. Any completed level can be played again. Finishing The Ascent unlocks direct access to the crossing into the clearing.
 - The sound preference and level completion persist locally. A paused run remains available while the page stays open.
-- Machines, codes, relative gravity and forest puzzles remain open. The WebGL 2 fallback is active. See the [test plan](./README.md#validation) for outstanding checks.
+- Machines, codes and relative gravity remain open. The WebGL 2 fallback is active. See the [test plan](./README.md#validation) for outstanding checks.
 
 ## Original design draft
 
@@ -123,7 +124,7 @@ Proposed mechanisms include levers, cranks, unfolding stairs, extending stone br
 Keep explanations, written hints, forms and web interfaces out of the game world. Represent controls as objects and document each in a short component entry. Two exceptions apply.
 
 - **Puzzle glyphs** can include digits, letters, coordinates, musical notes in letter notation (C, D, E) and a north arrow when they are part of a code or clue.
-- **The title screen** brings together start, pause, settings, saves and credits. A single discreet corner button leads back to it during play.
+- **The title screen** brings together start, pause, settings, saves and credits. Hold the game surface or press Escape to pause. During play, all controls are part of the scenery.
 
 Codes vary by scene. They may use numbers, letters, coordinates, a Konami-style gesture sequence or a message embedded in audio. Players remember them without an inventory. The original scene 1 uses a short numeric code.
 
@@ -201,7 +202,11 @@ The code entry device, response to a wrong code and exact speed or direction tha
 
 ### Level 2 — The Magic Forest
 
-Use a green and brown forest palette. Only the scenery, atmosphere and arrival platform are defined. The puzzles remain to be written.
+The approach from the industrial doorway, the two shelf mushrooms, the central leaf and the high branch form a single continuous tree. The same pointing rule applies throughout both scenes. Tap a place along the path and Minoky walks all the way there if a connected route exists. A shake of the head signals an unreachable point.
+
+The wheel follows the player's circular hand motion. The hub also accepts horizontal drags. A release settles the shaft into the nearest quarter turn. The middle fern winds in the opposite direction. Minoky's weight or the drop decouples the corresponding fern at each flower cup. The wheel cannot turn with Minoky or the drop on a moving span. Tap the drop to collect it and tap it again to leave it at Minoky's feet.
+
+Each watered cup opens a flower on the high loop. Reaching the loop with all three flowers and all bridges open brings the branch into bloom. Fireflies shelter on an optional side branch. Minoky can continue exploring after flowering or walk back through the doorway. Target eight to fifteen minutes for a first attempt, subject to playtesting.
 
 ## 10. Technology, pipeline and workflow
 

@@ -41,6 +41,12 @@
               <path d="m4 12 5 5L20 6" />
             </svg>
           </button>
+          <button id="forest">
+            <span class="number">02</span> The Magic Forest
+            <svg id="forestComplete" aria-label="Completed" viewBox="0 0 24 24" hidden>
+              <path d="m4 12 5 5L20 6" />
+            </svg>
+          </button>
           <button id="crossing" hidden>Replay the crossing</button>
           <button class="back">Back</button>
         </nav>
@@ -68,17 +74,6 @@
           <path id="cross" d="M21 13l6 6m-6 0 6-6" />
         </svg>
       </button>
-      <button id="pause" class="icon" aria-label="Pause" hidden>
-        <svg viewBox="0 0 32 32"><path d="M12 9v14M20 9v14" /></svg>
-      </button>
-      <nav id="finish" aria-label="Level complete" hidden>
-        <button id="replay" class="icon" aria-label="Replay">
-          <svg viewBox="0 0 32 32"><path d="M8 12a9 9 0 1 1 0 9M8 6v6h6" /></svg>
-        </button>
-        <button class="icon to-home" aria-label="Main menu">
-          <svg viewBox="0 0 32 32"><path d="M5 14 16 5l11 9v12h-8v-8h-6v8H5Z" /></svg>
-        </button>
-      </nav>
       <p id="error" role="alert" hidden>
         Minoky could not start. Enable hardware acceleration in your browser and reload the page.
       </p>
