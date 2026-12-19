@@ -8,6 +8,12 @@ Use Node.js 24 and npm. Run `npm ci` and `npm run dev` from the project root. Op
 
 Run `npm run build` followed by `npm run preview` to check the production version. Serve the contents of `dist/` under `/minoky/`.
 
+## GitHub Pages
+
+The [Pages workflow](./.github/workflows/deploy.yml) runs `npm ci` and `npm run build:pages` on Node.js 24. Pull requests targeting `main` run the tests and production build. A push to `main` also publishes the contents of `dist/` to [fxi.io/minoky](https://fxi.io/minoky/). To redeploy, select **Actions → Deploy Minoky to GitHub Pages → Run workflow** on `main`.
+
+Keep **Settings → Pages → Source** set to **GitHub Actions**. The project inherits `fxi.io` from the account site. Leave the project's custom domain empty. Vite reads `PAGES_BASE_PATH` from the workflow and defaults to `/minoky/` locally, including for the model and textures.
+
 ## Controls
 
 - Select **Play** to start the first level still to solve. **Levels** lists all ten levels: solved levels and the next one can be entered, the others are greyed out. Two levels are named so far and eight slots are reserved. **Credits** lists the author, the art and the licenses.
