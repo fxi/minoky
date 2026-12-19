@@ -2,17 +2,17 @@
 
 December 19, 2026 · @fxi
 
-## Prototype 0.1 — The Ascent and The Magic Forest
+## Prototype 0.1 — The Ascent and The Cloister
 
 The first playable level sets the [visual and technical baseline](./README.md#baseline-for-future-levels) for future levels. Build every layer, from foreground to horizon, in 3D. Both hand-built and procedurally generated environments must remain coherent through rotation, perspective changes and shifts in gravity. Use illustrations for visual exploration during preproduction.
 
 - The industrial complex at night combines raw concrete, pipes, oxidized iron and orange lights. The distant towers are 3D structures. Stairs and walkways are reserved for playable routes. The [contact sheet](./_ref_design/planche.jpg) preserves the early studies.
 - The player climbs a staircase, finds the one angle that joins both halves of the bridge and reaches a plate with five slots. The camera moves closer to the upper pier. Pulling a captive handle down its track unfolds the second staircase step by step. The handle locks while Minoky is on the stairs. Only the lower contact makes the entire flight walkable.
-- The Ascent and The Magic Forest share a doorway. From either approach, players see the other part of the world through the opening. The camera follows Minoky across the threshold in a single uninterrupted walk and pulls back to reveal the destination. The stairs, wheel, ferns and water retain their state when Minoky returns.
-- In The Magic Forest, a handwheel turns three fern bridges through their growth cycle. Each cup holds one fern still under the weight of Minoky or the water drop. The goal is to water all three cups and reach the loop in the upper branch with all three bridges open.
+- The Ascent and The Cloister share a doorway. From either approach, players see the other part of the world through the opening. The camera follows Minoky across the threshold in a single uninterrupted walk and pulls back to reveal the destination. The stairs retain their state when Minoky returns.
+- The Cloister crosses Escher with Le Corbusier: pale board-marked concrete over a midnight void, soft-cornered masses, brise-soleil screens and warm light at each threshold. A ball on the central drum slides between three stops. The middle stop extends a beam to the drum. The last stop retracts it and draws the second staircase out of the wall. A fillet carries Minoky onto a vertical wall, and one viewpoint joins its crest to the upper landing. The goal is the glowing chapel door at the summit.
 - The camera snaps to four angles, 90° apart. A steeper rear angle keeps Minoky visible. The navigation graph defines connections, which the game evaluates at rest. The camera can turn during ordinary walks. The view stays fixed while crossing a perspective seam.
 - The first gesture starts the ambient sound. Audio cues for alignment, mechanisms and the crossing accompany visible changes. The whole route works in silence.
-- The title screen shows Minoky in the complex and offers Play, Levels and Credits. Any completed level can be played again. Finishing The Ascent unlocks direct access to the crossing into the clearing.
+- The title screen shows Minoky in the complex and offers Play and Credits. The pause menu starts either level directly.
 - The sound preference and level completion persist locally. A paused run remains available while the page stays open.
 - Machines, codes and relative gravity remain open. The WebGL 2 fallback is active. See the [test plan](./README.md#validation) for outstanding checks.
 
@@ -200,13 +200,13 @@ The original concept takes place in a strange, dark architectural landscape at n
 
 The code entry device, response to a wrong code and exact speed or direction that reveals 834 remain open.
 
-### Level 2 — The Magic Forest
+### Level 2 — The Cloister
 
-The approach from the industrial doorway, the two shelf mushrooms, the central leaf and the high branch form a single continuous tree. The same pointing rule applies throughout both scenes. Tap a place along the path and Minoky walks all the way there if a connected route exists. A shake of the head signals an unreachable point.
+The landing behind the industrial doorway, the terrace, the central drum, the monolith, the upper landing and the chapel form one route. The same pointing rule applies throughout both scenes. Tap a place along the path and Minoky walks all the way there if a connected route exists. A shake of the head answers an unreachable destination.
 
-The wheel follows the player's circular hand motion. The hub also accepts horizontal drags. A release settles the shaft into the nearest quarter turn. The middle fern winds in the opposite direction. Minoky's weight or the drop decouples the corresponding fern at each flower cup. The wheel cannot turn with Minoky or the drop on a moving span. Tap the drop to collect it and tap it again to leave it at Minoky's feet.
+The ball on the drum follows the player's drag along its slot and settles on the nearest of three stops. It locks while Minoky stands on the beam or the sliding stairs. The beam and the upper staircase are never out together, so the player must cross the drum, climb the wall and cross the perspective seam before drawing the stairs.
 
-Each watered cup opens a flower on the high loop. Reaching the loop with all three flowers and all bridges open brings the branch into bloom. Fireflies shelter on an optional side branch. Minoky can continue exploring after flowering or walk back through the doorway. Target eight to fifteen minutes for a first attempt, subject to playtesting.
+The second staircase rests as a row of slots in the wall, which shows where it will appear. Walking into the chapel door ends the level. Minoky can walk back through the doorway to The Ascent at any time.
 
 ## 10. Technology, pipeline and workflow
 

@@ -19,8 +19,7 @@ function save(key, value) {
   }
 }
 
-// Reuse the summit, lights and articulated cat for the title shot. The
-// level clock and foot contacts remain frozen until play resumes.
+// Reuse the summit, lights and articulated cat for the title shot.
 export function createTitle(stage, cat) {
   const camera = new T.PerspectiveCamera(36, 1, 0.05, 106)
   const pose = flatPose(0, 0, 0)
@@ -56,28 +55,29 @@ export function createTitle(stage, cat) {
 export function createMenu(sound, { start, resume, suspend, look }) {
   let screen = 'loading'
   let muted = get('mute')
-  let complete = get('ascent')
-  let forestComplete = get('forest')
+  let ascentComplete = get('ascent')
+  let cloisterComplete = get('cloister')
   let suspended = false
   let current = 'ascent'
-  const isTitle = () => ['home', 'selection', 'cast'].includes(screen)
+  const isTitle = () => screen === 'home' || screen === 'cast'
   const syncAudio = () => sound.pause(document.hidden || screen === 'pause')
+
   function show(next, focus) {
     screen = next
     world.dataset.screen = next
-    world.dataset.forest = String(current === 'forest' && !isTitle())
+    world.dataset.scene = !isTitle() && current === 'cloister' ? 'cloister' : 'ascent'
     el('title').hidden = !isTitle()
-    for (const page of ['home', 'selection', 'cast']) el(page).hidden = next !== page
+    el('home').hidden = next !== 'home'
+    el('cast').hidden = next !== 'cast'
     el('break').hidden = next !== 'pause'
     el('mute').hidden = !isTitle() && next !== 'pause'
     el('play').textContent = suspended ? 'Continue' : 'Play'
-    el('complete').toggleAttribute('hidden', !complete)
-    el('forestComplete').toggleAttribute('hidden', !forestComplete)
-    el('crossing').hidden = !complete
+    el('switchScene').textContent = current === 'cloister' ? 'The Ascent' : 'The Cloister'
     syncAudio()
     if (focus) el(focus).focus({ preventScroll: true })
     else if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
   }
+
   function setMuted(value) {
     muted = value
     sound.mute(value)
@@ -85,6 +85,7 @@ export function createMenu(sound, { start, resume, suspend, look }) {
     el('mute').setAttribute('aria-pressed', String(value))
     el('mute').setAttribute('aria-label', value ? 'Unmute sound' : 'Mute sound')
   }
+
   function launch(id) {
     sound.start()
     current = id
@@ -92,6 +93,7 @@ export function createMenu(sound, { start, resume, suspend, look }) {
     start(id)
     show('playing')
   }
+
   function enter() {
     if (screen === 'home' && !suspended) return launch('ascent')
     sound.start()
@@ -99,6 +101,7 @@ export function createMenu(sound, { start, resume, suspend, look }) {
     suspended = false
     show('playing')
   }
+
   function home() {
     if (screen === 'pause') {
       suspended = true
@@ -106,24 +109,15 @@ export function createMenu(sound, { start, resume, suspend, look }) {
     }
     show('home', 'play')
   }
-  function navigate(next, focus) {
-    sound.start()
-    sound.note(329.63, 0.38, 0.038)
-    show(next, focus)
-  }
+
   el('play').onclick = el('resume').onclick = enter
-  el('ascent').onclick = () => launch('ascent')
-  el('forest').onclick = () => launch('forest')
-  el('crossing').onclick = () => launch('crossing')
-  el('levels').onclick = () => navigate('selection', 'ascent')
-  el('credits').onclick = () => navigate('cast', 'creditsBack')
-  document.querySelectorAll('.back').forEach((button) => {
-    button.onclick = () => navigate('home', screen === 'selection' ? 'levels' : 'credits')
-  })
+  el('restart').onclick = () => launch(current)
+  el('switchScene').onclick = () => launch(current === 'cloister' ? 'ascent' : 'cloister')
   document.querySelectorAll('.to-home').forEach((button) => {
     button.onclick = home
   })
-  el('restart').onclick = () => launch(current)
+  el('credits').onclick = () => show('cast', 'creditsBack')
+  el('creditsBack').onclick = () => show('home', 'credits')
   const pause = () => show('pause', 'resume')
   el('mute').onclick = () => {
     setMuted(!muted)
@@ -138,7 +132,7 @@ export function createMenu(sound, { start, resume, suspend, look }) {
     if (e.key === 'Escape') {
       if (screen === 'playing') pause()
       else if (screen === 'pause') enter()
-      else if (screen !== 'home') document.querySelector('#' + screen + ' .back').click()
+      else if (screen === 'cast') show('home', 'credits')
       else if (suspended) enter()
     }
     if (screen === 'playing' || !['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key)) return
@@ -154,8 +148,10 @@ export function createMenu(sound, { start, resume, suspend, look }) {
       list[(index + offset + list.length) % list.length]?.focus()
     }
   })
+
   if (muted) setMuted(true)
   show('home')
+
   return {
     pause,
     get screen() {
@@ -164,18 +160,18 @@ export function createMenu(sound, { start, resume, suspend, look }) {
     get title() {
       return isTitle()
     },
-    arrive(forest) {
-      current = forest ? 'forest' : 'ascent'
-      world.dataset.forest = String(forest)
-      if (forest && !complete) {
-        complete = true
+    arrive(inCloister) {
+      current = inCloister ? 'cloister' : 'ascent'
+      world.dataset.scene = current
+      if (inCloister && !ascentComplete) {
+        ascentComplete = true
         save('ascent', true)
       }
     },
     finish() {
-      if (!forestComplete) {
-        forestComplete = true
-        save('forest', true)
+      if (!cloisterComplete) {
+        cloisterComplete = true
+        save('cloister', true)
       }
     },
   }

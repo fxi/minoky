@@ -1,28 +1,26 @@
-import { places, clamp, smooth, steps, forestWalk, viewFor } from './level.js'
+import { places, clamp, smooth, steps, cloisterWalk } from './level.js'
 import { makeTrack, flatPose, settle } from './gait.js'
-import { forestPoints, initialTree, wind, pool, awake, floweringDuration } from './forest.js'
-import { journey, location } from './navigation.js'
+import { cloisterPoints, initialCloister, canTurnCrank, endingDuration } from './cloister.js'
+import { journey } from './navigation.js'
 
 export function createMotion(cat, stage, sound, level = 'ascent') {
-  const forest = level === 'forest'
-  const crossing = level === 'crossing'
+  const cloister = level === 'cloister'
   const state = {
-    forest,
-    tree: initialTree(),
+    cloister,
+    mechanism: initialCloister(),
     rest: null,
-    node: forest ? 'landing' : crossing ? 'left' : 'start',
+    node: cloister ? 'landing' : 'start',
     view: 0,
-    fold: crossing || forest ? 1 : 0,
+    fold: cloister ? 1 : 0,
     completed: false,
     ending: 0,
     passage: null,
   }
   const pos = cat.scene.position
-  let points = forest ? forestPoints : places
+  let points = cloister ? cloisterPoints : places
   pos.set(...points[state.node])
   let pose = flatPose(0, 0, 0)
-  let track, goal, distance, drive, animation, pickup
-  const tree = state.tree
+  let track, goal, distance, drive, animation
   const occupied = () => state.rest || state.node
   const busy = () => !!(animation || track || state.passage || state.ending || drive)
   function refuse() {
@@ -31,95 +29,70 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     return false
   }
   function checkGoal() {
-    if (state.node === 'arch' && awake(tree) && !state.ending && !state.completed) {
+    if (
+      state.cloister &&
+      state.node === 'arch' &&
+      state.mechanism.crank === 2 &&
+      !state.ending &&
+      !state.completed
+    ) {
       state.ending = 0.001
-      sound.chord([330, 494, 587, 740, 988])
+      sound.chord([261.63, 392, 523.25, 659.25, 783.99])
     }
   }
   function animate(duration, play, done) {
     animation = { duration, play, done, time: 0 }
   }
   // A drag is always measured from the original position. Reversing the
-  // hand retraces the exact same steps, gears and fern articulation.
+  // hand retraces the exact same steps, bridge rotation and stone gears.
   function engage(kind) {
     if (busy()) return false
-    if (kind === 'slider' && !state.forest) {
+    if (kind === 'slider' && !state.cloister) {
       if (state.rest?.folding) return refuse()
       drive = { kind, start: state.fold, units: steps - 1 }
-    } else if (kind === 'wheel' && state.forest) {
-      const cams = tree.cams.slice()
-      const next = wind(tree, occupied(), 1)
-      if (!next) return refuse()
-      drive = { kind, start: tree.shaft, units: 1, cams, ratio: next.map((q, i) => q - cams[i]) }
+    } else if (kind === 'crank' && state.cloister) {
+      if (!canTurnCrank(occupied())) return refuse()
+      drive = { kind, start: state.mechanism.crank, units: 1 }
     } else return false
     cat.look()
     return true
   }
   function setDrive(d, value) {
     if (d.kind === 'slider') state.fold = clamp(value)
-    else {
-      tree.shaft = value
-      tree.cams = d.cams.map((q, i) => q + d.ratio[i] * (value - d.start))
-    }
+    else state.mechanism.crank = clamp(value, 0, 2)
   }
   function drag(amount) {
     if (!drive) return
     const d = drive
-    const previous = d.kind === 'slider' ? state.fold : tree.shaft
+    const previous = d.kind === 'slider' ? state.fold : state.mechanism.crank
     setDrive(d, d.start + amount)
-    const current = d.kind === 'slider' ? state.fold : tree.shaft
-    const tooth = Math.round(current * d.units)
-    if (tooth !== Math.round(previous * d.units)) {
+    const current = d.kind === 'slider' ? state.fold : state.mechanism.crank
+    const scale = d.kind === 'slider' ? d.units : 8
+    const tooth = Math.round(current * scale)
+    if (tooth !== Math.round(previous * scale)) {
       if (d.kind === 'slider') sound.note(95 + tooth * 6, 0.17, 0.069)
-      else sound.creak()
+      else sound.stoneClick?.()
     }
   }
   function release(cancel = false) {
     if (!drive) return
     const d = drive
     drive = null
-    const start = d.kind === 'slider' ? state.fold : tree.shaft
+    const start = d.kind === 'slider' ? state.fold : state.mechanism.crank
     const end = cancel ? d.start : Math.round(start * d.units) / d.units || 0
     function latch() {
       setDrive(d, end)
-      if (d.kind === 'wheel') tree.cams = tree.cams.map(viewFor)
       if (cancel || end === d.start) return
       if (d.kind === 'slider' && end === 1) sound.chord([110, 165, 220, 440])
-      else sound.note(d.kind === 'slider' ? 132 : 392, 0.45)
+      else if (d.kind === 'crank' && end === 1) sound.chord([196, 293.66, 392])
+      else if (d.kind === 'crank' && end === 2) sound.chord([220, 329.63, 440, 659.25])
+      else sound.note(d.kind === 'slider' ? 132 : 246.94, 0.45)
       checkGoal()
     }
     if (cancel || Math.abs(end - start) < 0.0001) latch()
-    else animate(0.14, (t) => setDrive(d, start + (end - start) * t), latch)
+    else animate(0.16, (t) => setDrive(d, start + (end - start) * t), latch)
   }
-  function transfer() {
-    const from = tree.water
-    const to = from == null ? occupied() : null
-    sound.drop()
-    animate(
-      0.68,
-      (t) => {
-        tree.transfer = { from, to, t }
-      },
-      () => {
-        delete tree.transfer
-        tree.water = to
-        const i = pool(to)
-        if (i >= 0 && !(tree.flowers & (1 << i))) {
-          tree.flowers |= 1 << i
-          sound.chord([330, 494, 659, 988])
-        }
-      }
-    )
-    return true
-  }
-  function dew() {
-    if (busy() || !state.forest) return false
-    if (tree.water === null) return transfer()
-    const [x, y, z] = location(tree.water, points)
-    if (pos.distanceToSquared({ x, y, z }) < 0.16) return transfer()
-    return tap(tree.water, true)
-  }
-  function tap(target, collect = false) {
+  function tap(target) {
     if (busy()) return false
     if (!target) return refuse()
     if (state.node === target) {
@@ -129,18 +102,17 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     const route = journey(state, target, points)
     if (!route || route.path.every((e) => e.view !== undefined)) return refuse()
     const { path, points: nodes } = route
-    pickup = collect === true
     goal = target
     sound.note(440, 0.8, 0.038)
     if (goal === 'gate') {
       Object.assign(nodes, places)
-      path.push({ from: 'gate', to: state.forest ? 'summit' : 'clearing' })
+      path.push({ from: 'gate', to: state.cloister ? 'summit' : 'landing' })
     }
     track = makeTrack(path, pose.yaw, nodes)
     distance = -settle
     if (goal === 'gate') {
-      const returning = state.forest
-      const beyond = returning ? places.summit[2] - places.gate[2] : forestWalk
+      const returning = state.cloister
+      const beyond = returning ? places.summit[2] - places.gate[2] : cloisterWalk
       state.passage = {
         time: 0,
         returning,
@@ -177,19 +149,14 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     track = null
     state.rest = null
     if (passage) {
-      state.forest = !passage.returning
-      state.node = state.forest ? 'landing' : 'summit'
-      points = state.forest ? forestPoints : places
+      state.cloister = !passage.returning
+      state.node = state.cloister ? 'landing' : 'summit'
+      points = state.cloister ? cloisterPoints : places
     } else if (typeof goal === 'string') state.node = goal
     else {
       state.node = null
       state.rest = goal
     }
-    if (goal === 'hollow' && !tree.found) {
-      tree.found = true
-      sound.chord([554, 659, 880])
-    }
-    if (pickup) transfer()
     checkGoal()
   }
   function update(dt, time, angle) {
@@ -202,12 +169,9 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
         a.done()
       }
     }
-    tree.bloom.forEach((v, i) => {
-      if (tree.flowers & (1 << i)) tree.bloom[i] = clamp(v + dt * 0.85)
-    })
     if (state.ending) {
       state.ending += dt
-      if (state.ending >= floweringDuration) {
+      if (state.ending >= endingDuration) {
         state.ending = 0
         state.completed = true
       }
@@ -227,7 +191,6 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     engage,
     drag,
     release,
-    dew,
     update,
     get canOrbit() {
       return !!track && !track.seams.length && !state.passage

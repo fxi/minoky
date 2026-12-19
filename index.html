@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
-    <main id="world" data-screen="loading">
+    <main id="world" data-screen="loading" data-scene="ascent">
       <canvas id="game" aria-label="Minoky, a 3D exploration game"></canvas>
       <div id="mist"></div>
       <div id="motes"></div>
@@ -30,41 +30,24 @@
         <div class="loading" role="status" aria-label="Loading"></div>
         <nav id="home" aria-label="Main menu" hidden>
           <button id="play">Play</button>
-          <button id="levels">Levels</button>
           <button id="credits">Credits</button>
-        </nav>
-        <nav id="selection" aria-label="Levels" hidden>
-          <h2>Levels</h2>
-          <button id="ascent">
-            <span class="number">01</span> The Ascent
-            <svg id="complete" aria-label="Completed" viewBox="0 0 24 24" hidden>
-              <path d="m4 12 5 5L20 6" />
-            </svg>
-          </button>
-          <button id="forest">
-            <span class="number">02</span> The Magic Forest
-            <svg id="forestComplete" aria-label="Completed" viewBox="0 0 24 24" hidden>
-              <path d="m4 12 5 5L20 6" />
-            </svg>
-          </button>
-          <button id="crossing" hidden>Replay the crossing</button>
-          <button class="back">Back</button>
         </nav>
         <section id="cast" aria-label="Credits" hidden>
           <h2>Credits</h2>
           <p>Game design &amp; art direction</p>
           <strong>fxi</strong>
           <p>Development &amp; animation</p>
-          <strong>fxi &amp; Codex</strong>
+          <strong>fxi, Codex, Claude &amp; Gemini</strong>
           <p>Tools</p>
           <strong>Three.js · Blender · ImageGen</strong>
-          <button id="creditsBack" class="back">Back</button>
+          <button id="creditsBack">Back</button>
         </section>
       </section>
       <nav id="break" aria-label="Pause" hidden>
         <h2>Pause</h2>
         <button id="resume">Resume</button>
         <button id="restart">Restart</button>
+        <button id="switchScene">The Cloister</button>
         <button class="to-home">Main menu</button>
       </nav>
       <button id="mute" class="icon" aria-label="Mute sound" aria-pressed="false" hidden>

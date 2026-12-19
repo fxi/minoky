@@ -1,4 +1,4 @@
-import { Vector3, MathUtils } from 'three/webgpu'
+import { Vector3, MathUtils, Matrix4 } from 'three/webgpu'
 import { clamp } from './level.js'
 
 const down = new Vector3(0, -1, 0)
@@ -91,6 +91,10 @@ export function articulate(scene) {
     normal: new Vector3(),
   }))
   const tangent = new Vector3()
+  const basis = new Matrix4()
+  const bUp = new Vector3(),
+    bBack = new Vector3(),
+    bRight = new Vector3()
   let lag = 0,
     carry = 0,
     shake = 0,
@@ -98,8 +102,17 @@ export function articulate(scene) {
     focus = 0
 
   function update(dt, time, pose, camera) {
-    const { weight, cycle, yaw, pitch, bend, look, feet } = pose
-    scene.rotation.y = yaw
+    const { weight, cycle, yaw, pitch, bend, look, feet, up, forward } = pose
+    if (up && forward) {
+      bUp.set(...up).normalize()
+      bBack.set(-forward[0], -forward[1], -forward[2]).normalize()
+      bRight.crossVectors(bUp, bBack).normalize()
+      bBack.crossVectors(bRight, bUp).normalize()
+      basis.makeBasis(bRight, bUp, bBack)
+      scene.quaternion.setFromRotationMatrix(basis)
+    } else {
+      scene.rotation.set(0, yaw, 0)
+    }
     const phase = cycle * 2 * Math.PI
     const lift = weight * Math.sin(phase * 2 - 0.8)
     const sway = weight * Math.cos(phase)

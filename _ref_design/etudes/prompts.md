@@ -43,7 +43,7 @@ Use case: game asset. Paint ONLY the DISTANT BACKDROP of the enchanted forest wo
 
 ## Industrial complex
 
-The game uses `public/charbon.webp` and `public/oxyde.webp` as surface textures. The complex and forest backgrounds are built in 3D. Unused studies and source images are kept locally outside Git.
+The game uses `public/charbon.webp` and `public/oxyde.webp` as surface textures. The complex and cloister backgrounds are built in 3D. Unused studies and source images are kept locally outside Git.
 
 ### brume.webp
 

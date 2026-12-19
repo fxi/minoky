@@ -35,11 +35,17 @@ export function makeTrack(path, facing, points = places) {
       continue
     }
     const dx = b[0] - a[0],
+      dy = b[1] - a[1],
       dz = b[2] - a[2]
-    const span = Math.hypot(dx, dz)
-    const yaw = Math.atan2(-dx, -dz)
+    const vertical = !!edge.up && edge.up[1] < 0.5
+    const span = edge.arc
+      ? Math.abs(edge.arc.endAngle - edge.arc.startAngle) * edge.arc.radius
+      : vertical
+      ? Math.hypot(dx, dy, dz)
+      : Math.hypot(dx, dz)
+    const yaw = vertical || edge.arc ? facing : Math.atan2(-dx, -dz)
     if (!segments.length) {
-      rotation = wrap(yaw - facing)
+      rotation = vertical || edge.arc ? 0 : wrap(yaw - facing)
       pivot = Math.abs(rotation) * 0.41
       length = pivot
     }
@@ -47,10 +53,12 @@ export function makeTrack(path, facing, points = places) {
       edge,
       offset,
       yaw,
+      vertical,
       start: length,
       end: length + span,
-      dx: dx / span,
-      dz: dz / span,
+      dx: span ? dx / span : 0,
+      dy: span ? dy / span : 0,
+      dz: span ? dz / span : 0,
     })
     length += span
   }
@@ -173,18 +181,65 @@ export function makeTrack(path, facing, points = places) {
   function pose(s) {
     const p = at(s)
     const offset = seams.findLast((seam) => s >= seam.transfer)?.offset ?? [0, 0, 0]
+    const clampedS = clamp(pivot + ramp(s - pivot) - ramp(s - length), pivot, length)
+    const seg = segments.find((item) => clampedS <= item.end) || segments.at(-1)
+    const weight =
+      smooth(clamp((s + settle) / stride)) * smooth(clamp((length + settle - s) / stride))
+    const cycle = clock(s) / stride
+
+    // Relative-gravity path (curved Corbusier fillet or vertical wall).
+    if (seg.edge.arc || seg.vertical) {
+      const t = clamp((clampedS - seg.start) / (seg.end - seg.start || 1))
+      let up, fwd
+      if (seg.edge.arc) {
+        const { startAngle, endAngle, inward } = seg.edge.arc
+        const a0 = seg.edge.reversed ? endAngle : startAngle
+        const a1 = seg.edge.reversed ? startAngle : endAngle
+        const theta = a0 + (a1 - a0) * t
+        const dir = Math.sign(a1 - a0)
+        const sgn = inward ? -1 : 1
+        up = [sgn * Math.cos(theta), sgn * Math.sin(theta), 0]
+        fwd = [-dir * Math.sin(theta), dir * Math.cos(theta), 0]
+      } else {
+        up = seg.edge.up
+        fwd = [seg.dx, seg.dy, seg.dz]
+      }
+      const feet = phases.map((phase, i) => {
+        const c = cycle - phase - Math.floor(cycle - phase)
+        const u = clamp((c - 0.26) / 0.48)
+        const lift = Math.sin(Math.PI * u) * weight
+        return {
+          x: i % 2 ? 0.094 : -0.094,
+          y: 0.075 * lift,
+          z: (i < 2 ? -0.268 : 0.254) + (c - smooth(u)) * stride * weight,
+          yaw: 0,
+          lift,
+        }
+      })
+      return {
+        position: [p.x + offset[0], p.y + offset[1], p.z + offset[2]],
+        yaw: seg.yaw,
+        up,
+        forward: fwd,
+        pitch: 0,
+        weight,
+        cycle,
+        bend: 0,
+        look: 0,
+        feet,
+      }
+    }
+
     const ahead = at(s + 0.295),
       behind = at(s - 0.295)
     const pitch = Math.atan2(ahead.y - behind.y, 0.59)
     const feet = phases.map((_, i) => foot(s, i))
-    const weight =
-      smooth(clamp((s + settle) / stride)) * smooth(clamp((length + settle - s) / stride))
     return {
       position: [p.x + offset[0], p.y + offset[1], p.z + offset[2]],
       yaw: p.yaw,
       pitch,
       weight,
-      cycle: clock(s) / stride,
+      cycle,
       bend: wrap(ahead.yaw - behind.yaw),
       look: wrap(at(s + 0.47).yaw - p.yaw),
       feet: feet.map((f) => ({

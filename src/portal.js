@@ -1,14 +1,13 @@
 import * as T from 'three/webgpu'
 import { screenUV, texture } from 'three/tsl'
 import { places, clamp, smooth, angleFor, elevation } from './level.js'
-import { forestAngle, forestPitch } from './forest.js'
+import { cloisterAngle, cloisterPitch } from './cloister.js'
 
 const [gx, gy, gz] = places.gate
 
 // Both passes share a camera, a cat and a threshold. Hide the aperture in
 // the destination pass so looking back never samples the current target.
-export function createPortal(scene, city, forest, backdrop) {
-  const daylight = new T.Color(0xfff2c9)
+export function createPortal(scene, city, cloister, cityBackdrop, cloisterBackdrop) {
   const target = new T.RenderTarget(1, 1, { type: T.UnsignedByteType })
   const material = new T.MeshBasicNodeMaterial({ side: T.DoubleSide })
   material.colorNode = texture(target.texture, screenUV)
@@ -22,14 +21,14 @@ export function createPortal(scene, city, forest, backdrop) {
   const center = new T.Vector3()
   let refreshAt = 0
   let inside = false
-  let cachedForest
+  let cachedCloister
 
-  function draw(renderer, camera, passage, time, title = false, inForest = false) {
+  function draw(renderer, camera, passage, time, title = false, inCloister = false) {
     // The cat can already be on the far side while the camera still sees
     // the frame. Swap while the aperture fills the view, just before the
     // near clip plane can cut through the portal texture.
     camera.getWorldDirection(direction)
-    inside = inForest
+    inside = inCloister
     if (passage) {
       const pastDoor = passage.returning
         ? camera.position.z > gz - 0.08
@@ -42,22 +41,24 @@ export function createPortal(scene, city, forest, backdrop) {
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     const refresh =
       passage ||
-      cachedForest !== !inside ||
+      cachedCloister !== !inside ||
       !lastView.equals(view) ||
       target.width !== size.x ||
       target.height !== size.y ||
       time >= refreshAt
-    function showForest(visible) {
+    function showCloister(visible) {
       city.visible = !visible
-      forest.visible = visible
-      scene.background = visible ? daylight : backdrop(renderer, camera, view, size)
+      cloister.visible = visible
+      scene.background = visible
+        ? cloisterBackdrop(renderer, camera, view, size)
+        : cityBackdrop(renderer, camera, view, size)
     }
     if (through && refresh) {
-      cachedForest = !inside
+      cachedCloister = !inside
       lastView.copy(view)
       refreshAt = time + 0.18
       surface.visible = false
-      showForest(!inside)
+      showCloister(!inside)
       target.setSize(size.x, size.y)
       target.scissorTest = camera.isOrthographicCamera === true
       if (target.scissorTest) {
@@ -78,7 +79,7 @@ export function createPortal(scene, city, forest, backdrop) {
       renderer.render(scene, camera)
       renderer.setRenderTarget(null)
     }
-    showForest(inside)
+    showCloister(inside)
     surface.visible = through
     renderer.render(scene, camera)
   }
@@ -98,8 +99,8 @@ export function followThrough(passage, angle, basePitch) {
     smooth(clamp(returning ? (travel + 6) / 4 : (travel + 4.5) / 4.5)) * smooth(clamp(time / 1.75))
   const orbit = smooth(clamp(exit / 0.68))
   const release = smooth(clamp((exit - 0.48) / 0.52))
-  const endYaw = returning ? angleFor(0) : forestAngle(0)
-  const endPitch = returning ? elevation : forestPitch
+  const endYaw = returning ? angleFor(0) : cloisterAngle(0)
+  const endPitch = returning ? elevation : cloisterPitch
   const lift = returning ? smooth(clamp((travel + 0.35) / 2)) : 0
   return {
     approach: enter * (1 - release),

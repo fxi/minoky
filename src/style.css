@@ -36,12 +36,13 @@ canvas {
   background: linear-gradient(transparent 78%, #4f464423 89%, #100e10b8 103%),
     radial-gradient(ellipse at 50% 48%, transparent 55%, #070507a6);
 }
-#world[data-forest='true'] #mist {
-  background: radial-gradient(ellipse at 48% 42%, transparent 52%, #08251e68);
+#world[data-scene='cloister'] #mist {
+  background: linear-gradient(transparent 76%, #18306233 90%, #091329cc 104%),
+    radial-gradient(ellipse at 50% 44%, transparent 52%, #07102488);
 }
-#world[data-forest='true'] #motes i {
-  background: #fffac4;
-  box-shadow: 0 0 5px #ffee7a;
+#world[data-scene='cloister'] #motes i {
+  background: #dcebff;
+  box-shadow: 0 0 6px #9ec3ff;
 }
 #motes i {
   position: absolute;
@@ -145,7 +146,6 @@ h1 svg {
   margin-top: clamp(30px, 9vh, 100px);
 }
 #title nav,
-#cast,
 #break {
   display: flex;
   flex-direction: column;
@@ -189,9 +189,34 @@ h1 svg {
   opacity: 1;
   transform: none;
 }
-#title h2,
-#break h2,
+#cast {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
 #cast p {
+  margin: 1em 0 0.4em;
+  font-size: clamp(10px, 0.81vw, 14px);
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #c2b4a6;
+}
+#cast strong {
+  font-size: clamp(16px, 1.4vw, 24px);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+#creditsBack {
+  margin-top: 1em;
+}
+#creditsBack::after {
+  content: '←';
+  order: -1;
+  margin-right: 0.7em;
+}
+#cast h2,
+#break h2 {
   font-size: clamp(11px, 0.94vw, 16px);
   font-weight: 500;
   letter-spacing: 0.22em;
@@ -199,41 +224,21 @@ h1 svg {
   color: #ff9957;
   margin: 0 0 1.25em;
 }
-#cast p {
-  color: #c2b4a6;
-  margin: 1em 0 0.4em;
-  font-size: clamp(10px, 0.81vw, 14px);
-}
-#cast strong {
-  font-size: clamp(16px, 1.4vw, 24px);
-  font-weight: 400;
-  letter-spacing: 0.04em;
-}
-#title .back {
-  font-size: clamp(12px, 1vw, 18px);
-  margin-top: 1em;
-}
-#title .back::after {
-  content: '←';
-  order: -1;
-  margin-right: 0.7em;
-}
-.number {
-  font-variant-numeric: tabular-nums;
-  color: #ff9957;
-  margin-right: 1em;
-}
-#complete,
-#forestComplete {
-  width: 1.25em;
-  margin-left: 1em;
-  color: #ff9957;
-}
 #break {
   align-items: flex-start;
   padding-left: max(17vw, 50% - 6.8em);
   background: #100d0cbd;
   backdrop-filter: blur(8px);
+}
+#world[data-scene='cloister'] #break {
+  background: #0a152cc8;
+}
+#world[data-scene='cloister'] #break h2 {
+  color: #a9cbff;
+}
+#world[data-scene='cloister'] #break button::before {
+  background: #c7e0ff;
+  box-shadow: 0 0 9px 1px #7bb4ffaa;
 }
 #world[data-screen='loading'] #title {
   align-items: center;
@@ -294,21 +299,6 @@ h1 svg {
   #title button {
     min-height: clamp(46px, 6.4svh, 74px);
   }
-  #title h2 {
-    margin-bottom: 0.6em;
-  }
-  #world[data-screen='cast'] #title {
-    justify-content: center;
-    gap: 6svh;
-    background: #080708cb;
-    backdrop-filter: blur(5px);
-  }
-  #world[data-screen='selection'] #title {
-    background: linear-gradient(180deg, #09080ae6, transparent 38%, #09080a00 42%, #09080afd 73%);
-  }
-  #title .back {
-    margin-top: 0.3em;
-  }
   #world[data-screen='loading'] #title {
     gap: 6vh;
     justify-content: center;
@@ -322,18 +312,6 @@ h1 svg {
   }
   #title > :not(h1) {
     margin-top: 4vh;
-  }
-  #world[data-screen='cast'] h1 {
-    display: none;
-  }
-  #world[data-screen='cast'] #title {
-    padding-block: 5px;
-  }
-  #title .back {
-    margin-top: 0;
-  }
-  #cast p {
-    margin: 0.65em 0 0.25em;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -36,15 +36,16 @@ export async function createCat() {
     parts.push([child, child.material])
   })
   const sight = new T.Raycaster(),
-    focus = new T.Vector3()
+    focus = new T.Vector3(),
+    upOffset = new T.Vector3()
   const lastPosition = new T.Vector3(Infinity, Infinity, Infinity)
   let hidden = false
   function visibility(city, eye, camera, crossing) {
     if (lastPosition.equals(scene.position) && sight.ray.direction.equals(eye)) return
     lastPosition.copy(scene.position)
     sight.camera = camera
-    focus.copy(scene.position)
-    focus.y += 0.44
+    upOffset.set(0, 0.44, 0).applyQuaternion(scene.quaternion)
+    focus.copy(scene.position).add(upOffset)
     sight.set(focus, eye)
     const behind =
       !crossing &&

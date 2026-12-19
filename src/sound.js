@@ -3,7 +3,7 @@ export function createSound() {
   let context,
     master,
     muted = false,
-    forest = false
+    cloister = false
   const drones = []
   function start() {
     if (!window.AudioContext || muted) return
@@ -20,7 +20,7 @@ export function createSound() {
       tone.frequency.value = f
       amp.gain.value = 0
       amp.gain.linearRampToValueAtTime(0.011, context.currentTime + 3)
-      drones.push(amp.gain)
+      drones.push({ osc: tone, gain: amp.gain, base: f })
       tone.connect(amp).connect(master)
       tone.start()
     }
@@ -42,33 +42,32 @@ export function createSound() {
     osc.start(t)
     osc.stop(t + length)
   }
-  let nextCall = 0
+  let nextChime = 0
   return {
     start,
     note,
-    ambience(inForest, time) {
+    ambience(inCloister, time) {
       if (!context) return
-      if (forest !== inForest) {
-        forest = inForest
-        for (const gain of drones) {
-          gain.cancelScheduledValues(context.currentTime)
-          gain.setTargetAtTime(forest ? 0.002 : 0.011, context.currentTime, 0.6)
+      if (cloister !== inCloister) {
+        cloister = inCloister
+        const now = context.currentTime
+        for (const d of drones) {
+          d.gain.cancelScheduledValues(now)
+          d.gain.setTargetAtTime(cloister ? 0.007 : 0.011, now, 0.8)
+          d.osc.frequency.setTargetAtTime(cloister ? d.base * 1.189 : d.base, now, 1.2)
         }
-        nextCall = time + 1.2
+        nextChime = time + 2.4
       }
-      if (forest && time >= nextCall) {
-        const pitch = 1400 + Math.random() * 500
-        sweep(pitch, pitch * 1.45, 0.26, 0.014)
-        sweep(pitch * 1.2, pitch * 0.75, 0.38, 0.009, 0.22)
-        nextCall = time + 7 + Math.random() * 8
+      if (cloister && time >= nextChime) {
+        const notes = [523.25, 587.33, 659.25, 783.99]
+        const f = notes[Math.floor(Math.random() * notes.length)]
+        note(f, 3.2, 0.012)
+        nextChime = time + 9 + Math.random() * 9
       }
     },
-    creak() {
-      for (let i = 0; i < 3; i++) sweep(245 - i * 24, 83, 0.14, 0.034, i * 0.047)
-    },
-    drop() {
-      sweep(506, 2140, 0.24, 0.13)
-      sweep(860, 1740, 0.28, 0.049, 0.12)
+    stoneClick() {
+      sweep(168, 74, 0.11, 0.052)
+      sweep(312, 198, 0.07, 0.024, 0.02)
     },
     chord(notes) {
       notes.forEach((f, i) => note(f, 2.8, 0.072, 0.14 * i))

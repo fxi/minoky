@@ -13,9 +13,9 @@ export const places = {
   left: [-5.9, 3.75, 1],
   summit: [-5.9, 6.75, -4.6],
   gate: [-5.9, 6.75, -6.3],
-  clearing: [-5.9, 6.75, -12.9],
+  landing: [-5.9, 6.75, -12.9],
 }
-export const forestWalk = places.gate[2] - places.clearing[2]
+export const cloisterWalk = places.gate[2] - places.landing[2]
 export const radius = 0.8
 // Front face of the upper pier. Only the grip moves along this slot.
 export const railTravel = 2.77
@@ -56,7 +56,8 @@ export function findPath(origin, goal, links) {
       const next = edge.from === node ? edge.to : edge.to === node ? edge.from : null
       if (!next || seen.has(next)) continue
       seen.add(next)
-      queue.push([next, [...path, { ...edge, from: node, to: next }]])
+      const reversed = edge.to === node
+      queue.push([next, [...path, { ...edge, from: node, to: next, ...(reversed ? { reversed: true } : {}) }]])
     }
   }
   return null
@@ -66,6 +67,14 @@ export const smooth = (t) => t * t * (3 - 2 * t)
 export const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
 
 export function sample(edge, t, points = places) {
+  if (edge.arc) {
+    const { center, radius: r, startAngle, endAngle } = edge.arc
+    const reverse = edge.reversed
+    const a0 = reverse ? endAngle : startAngle
+    const a1 = reverse ? startAngle : endAngle
+    const theta = a0 + (a1 - a0) * t
+    return [center[0] + r * Math.cos(theta), center[1] + r * Math.sin(theta), center[2]]
+  }
   const a = points[edge.from],
     b = points[edge.to]
   const p = a.map((value, i) => value + (b[i] - value) * t)

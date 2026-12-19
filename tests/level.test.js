@@ -70,7 +70,7 @@ function setup() {
   }
 }
 
-test('pulling the slider opens the staircase and the doorway leads straight into the playable forest', () => {
+test('pulling the slider opens the staircase and the doorway leads straight into the playable cloister', () => {
   const m = setup()
   m.tap('gate')
   m.tap('left')
@@ -104,9 +104,9 @@ test('pulling the slider opens the staircase and the doorway leads straight into
   m.finishWalk()
   m.tick(180)
   assert.equal(m.state.node, 'landing')
-  assert.equal(m.state.forest, true)
+  assert.equal(m.state.cloister, true)
   assert.equal(m.state.ending, 0)
-  assert.ok(m.cat.scene.position.distanceTo(new Vector3(...places.clearing)) < 1e-6)
+  assert.ok(m.cat.scene.position.distanceTo(new Vector3(...places.landing)) < 1e-6)
 })
 
 test('the cat crosses the threshold at the same pace from either landing', () => {
@@ -150,7 +150,7 @@ test('crossing the bridge produces no visible jump in either direction', () => {
   }
 })
 
-test('the same cat walks back to the summit and can enter the forest again', () => {
+test('the same cat walks back to the summit and can enter the cloister again', () => {
   const m = setup()
   const pos = m.cat.scene.position
   m.state.fold = 1
@@ -176,14 +176,13 @@ test('the same cat walks back to the summit and can enter the forest again', () 
     assert.equal(m.state.ending, 0)
     assert.equal(m.state.fold, 1)
     assert.equal(m.state.view, 0)
-    assert.equal(m.state.forest, !returning)
+    assert.equal(m.state.cloister, !returning)
     assert.equal(m.state.node, returning ? 'summit' : 'landing')
-    assert.ok(pos.distanceTo(new Vector3(...(returning ? places.summit : places.clearing))) < 1e-6)
+    assert.ok(pos.distanceTo(new Vector3(...(returning ? places.summit : places.landing))) < 1e-6)
   }
-  m.state.view = 1
-  m.tap('east')
+  m.tap('terrace')
   m.finishWalk()
-  assert.equal(m.state.node, 'east')
+  assert.equal(m.state.node, 'terrace')
 })
 
 test('a stop just past the aligned seam stays on its own bank when the view turns', () => {
