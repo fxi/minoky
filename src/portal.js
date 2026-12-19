@@ -7,7 +7,7 @@ const [gx, gy, gz] = places.gate
 
 // Both passes share a camera, a cat and a threshold. Hide the aperture in
 // the destination pass so looking back never samples the current target.
-export function createPortal(scene, city, cloister, cityBackdrop, cloisterBackdrop) {
+export function createPortal(scene, city, cloister, traveller, cityBackdrop, cloisterBackdrop) {
   const target = new T.RenderTarget(1, 1, { type: T.UnsignedByteType })
   const material = new T.MeshBasicNodeMaterial({ side: T.DoubleSide })
   material.colorNode = texture(target.texture, screenUV)
@@ -75,9 +75,13 @@ export function createPortal(scene, city, cloister, cityBackdrop, cloisterBackdr
           clamp(y + radius - top, 1, size.y - top)
         )
       }
+      // A cached preview must never retain a moving cat or its shadows.
+      // During a crossing both passes are refreshed on every frame.
+      traveller.visible = !!passage
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)
       renderer.setRenderTarget(null)
+      traveller.visible = true
     }
     showCloister(inside)
     surface.visible = through

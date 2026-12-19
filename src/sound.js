@@ -3,6 +3,7 @@ export function createSound() {
   let context,
     master,
     muted = false,
+    purring = 0,
     cloister = false
   const drones = []
   function start() {
@@ -63,6 +64,36 @@ export function createSound() {
         const f = notes[Math.floor(Math.random() * notes.length)]
         note(f, 3.2, 0.012)
         nextChime = time + 9 + Math.random() * 9
+      }
+    },
+    // Minoky's voice: a rising and falling call, and a low fluttering purr.
+    meow() {
+      sweep(520, 940, 0.2, 0.05)
+      sweep(940, 610, 0.36, 0.044, 0.17)
+    },
+    purr() {
+      if (!context || muted || context.currentTime < purring) return
+      const t = context.currentTime
+      purring = t + 2.8
+      const osc = context.createOscillator(),
+        flutter = context.createOscillator(),
+        depth = context.createGain(),
+        throat = context.createGain(),
+        env = context.createGain()
+      osc.type = 'triangle'
+      osc.frequency.value = 58
+      flutter.frequency.value = 23
+      depth.gain.value = 0.4
+      throat.gain.value = 0.6
+      env.gain.setValueAtTime(0, t)
+      env.gain.linearRampToValueAtTime(0.065, t + 0.3)
+      env.gain.setValueAtTime(0.065, t + 2)
+      env.gain.linearRampToValueAtTime(0, t + 2.7)
+      flutter.connect(depth).connect(throat.gain)
+      osc.connect(throat).connect(env).connect(master)
+      for (const node of [osc, flutter]) {
+        node.start(t)
+        node.stop(t + 2.8)
       }
     },
     stoneClick() {

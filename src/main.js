@@ -23,7 +23,6 @@ async function play() {
     canvas,
     alpha: true,
     antialias: true,
-    outputBufferType: T.UnsignedByteType,
   })
   const [stage, cat] = await Promise.all([createStage(), createCat(), renderer.init()])
   renderer.setClearColor(0, 0)
@@ -35,8 +34,11 @@ async function play() {
   let state = motion.state
   const title = createTitle(stage, cat)
   const savedPosition = new T.Vector3()
-  stage.scene.add(cat.scene)
+  stage.traveller.add(cat.scene)
   const pointers = new Map()
+  // The resting pointer of a mouse. Minoky watches it and rubs against it.
+  let hover = null
+  cat.listen((voice) => sound[voice]())
   let time = 0,
     angle = angleFor(0),
     zoom = 1,
@@ -158,9 +160,41 @@ async function play() {
     camera.lookAt(center)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    stage.animate(time, state, cat.scene, motion.pose)
+    stage.animate(time, state, cat, motion.pose)
     cat.visibility(state.cloister ? stage.cloister : stage.city, eye, camera, approach > 0.45)
     mist.style.opacity = motes.style.opacity = 1 - approach
+    notice(approach)
+  }
+
+  const chest = new T.Vector3()
+  function catOnScreen() {
+    chest.set(0, 0.34, 0).applyQuaternion(cat.scene.quaternion).add(cat.scene.position)
+    return project(chest.toArray())
+  }
+  // The camera looks down, which foreshortens the pointer's distance along the ground.
+  function bearing(p) {
+    const at = catOnScreen()
+    const dx = (p.x - at.x) / px,
+      dy = (p.y - at.y) / px / Math.max(0.2, eye.y)
+    const ahead = Math.hypot(eye.x, eye.z) || 1
+    const x = screenX.x * dx + (eye.x / ahead) * dy,
+      z = screenX.z * dx + (eye.z / ahead) * dy
+    return { angle: Math.atan2(x, z), reach: Math.hypot(x, z) }
+  }
+  function notice(approach) {
+    cat.hold(!!state.ending)
+    if (!hover || approach > 0.01 || state.ending || menu.screen !== 'playing') return cat.attend(null)
+    const { angle, reach } = bearing(hover)
+    cat.attend(reach < 6 ? { angle, near: reach < 0.9 } : null)
+  }
+  const brow = new T.Vector3()
+  // A tap on her head or body is a pat.
+  function onCat(p) {
+    cat.head.getWorldPosition(brow)
+    return (
+      project(brow.toArray()).distanceTo(p) < Math.max(14, px * 0.2) ||
+      catOnScreen().distanceTo(p) < Math.max(14, px * 0.24)
+    )
   }
 
   function project(point) {
@@ -207,7 +241,9 @@ async function play() {
 
   function tap(x, y) {
     if (state.ending) return
-    motion.tap(pickPath(state, motion.points, project, new T.Vector2(x, y), px))
+    const p = new T.Vector2(x, y)
+    if (!motion.walking && onCat(p)) return cat.pet(bearing(p).angle)
+    motion.tap(pickPath(state, motion.points, project, p, px))
   }
 
   function settle(index) {
@@ -294,6 +330,11 @@ async function play() {
     gesture = null
   }
 
+  canvas.addEventListener('pointermove', (e) => {
+    hover = e.pointerType === 'mouse' && !pointers.size ? { x: e.clientX, y: e.clientY } : null
+  })
+  canvas.addEventListener('pointerleave', () => (hover = null))
+
   function cancelControl() {
     if (!gesture?.control) return
     motion.release(true)
@@ -330,6 +371,7 @@ async function play() {
       railFocus = 0
       angle = angleFor(0)
       motion = createMotion(cat, stage, sound, id)
+      cat.reset()
       state = motion.state
       if (state.cloister) sound.chord([261.63, 392, 523.25])
       else sound.chord([110, 164.81, 329.63])
@@ -339,6 +381,7 @@ async function play() {
     },
     resume() {
       cat.scene.position.copy(savedPosition)
+      cat.reset()
     },
     look() {
       cat.look()

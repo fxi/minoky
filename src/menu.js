@@ -39,7 +39,7 @@ export function createTitle(stage, cat) {
   const direction = new T.Vector3(0.57, 0.16, 0.81).normalize()
   const focus = base.clone().add(new T.Vector3(0, 0.53, 0))
   const still = { node: 'summit', fold: 1, view: 0, preview: true }
-  pose.yaw = 2.74
+  pose.yaw = 3.06
   let clock = 0
   return function title(renderer, width, height, dt) {
     const portrait = width <= height
@@ -59,7 +59,7 @@ export function createTitle(stage, cat) {
     cat.scene.position.copy(base)
     cat.visibility(stage.city, direction, camera, true)
     cat.update(dt, clock, pose, 0.61)
-    stage.animate(clock, still, cat.scene, pose)
+    stage.animate(clock, still, cat, pose)
     stage.portal.draw(renderer, camera, null, clock, true)
   }
 }

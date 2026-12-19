@@ -12,6 +12,7 @@ Run `npm run build` followed by `npm run preview` to check the production versio
 
 - Select **Play** to start the first level still to solve. **Levels** lists all ten levels: solved levels and the next one can be entered, the others are greyed out. Two levels are named so far and eight slots are reserved. **Credits** lists the author, the art and the licenses.
 - Tap anywhere along a walkable surface, including individual stair treads. Minoky follows the whole connected route to the chosen spot. An unreachable destination gets a shake of the head.
+- Tap Minoky to pat her. With a mouse, rest the pointer beside her and she rubs against it. Leave her alone and she sits, washes, calls for attention and finally naps.
 - Tap the stone doorway to cross between worlds. The stairs keep their state. Drag horizontally or use the arrow keys to orbit. The camera can turn during ordinary walks. A perspective crossing holds the view until Minoky clears the seam.
 - Pinch or scroll to zoom. Press 0 to reset the framing.
 - In The Ascent, pull the metal grip beside the folded stairs down to the lower contact. Push it up to retract the steps. It holds intermediate positions and locks when Minoky is on the steps.
@@ -57,7 +58,10 @@ The Ascent sets the visual and technical baseline. Use concept images to explore
 - `src/cloister.js` defines the paths of The Cloister, including the two arcs that carry Minoky onto and off the vertical wall, the perspective seam and the three slider stops. `src/navigation.js` splits both worlds’ paths at the chosen stops. `src/motion.js` drives a single walk over the connected edges.
 - `src/concrete.js` holds the cloister's material and form vocabulary. It draws the board-marked concrete texture, bakes a directional light and local lamps into vertex colours, and builds soft-cornered slabs, drums, rings, hooded doorways and wall plates with real openings. `src/sanctuary.js` assembles the playable structure and its neighbours from these. `src/aqueducts.js` builds the distant megastructure and caches its view while the camera rests.
 - Every structure in `src/sanctuary.js` is placed from the points in `src/cloister.js`. Neighbouring structures stay below the sight lines to the path in the two front views. Check all four views after moving one.
-- The GLB contains the pieces of Minoky's body. `src/body.js` assembles and animates them. The spine and tail deform every frame. The elbows, knees and hocks follow the paw contacts calculated in `src/gait.js`. Geometry and foot placement share the same tread depth and riser height. To rebuild the GLB with Blender 5, run `blender -b --factory-startup --python-exit-code 1 --python tools/minoky.py` from the project root.
+- `public/minoky.glb` contains the head, ears, whiskers, blinking eyelids and body sections. To rebuild it with Blender 5, run `blender -b --factory-startup --python-exit-code 1 --python tools/minoky.py` from the project root. The game adds the amber eyes and black coat in `src/coat.js`. The fur texture follows coordinates set before the mesh bends.
+- `src/body.js` deforms the spine, limbs and tail each frame. The elbows, knees and hocks follow the paw contacts calculated in `src/gait.js`. The shadow under each paw follows its final pose. The cached view through the doorway excludes Minoky and her shadows until a crossing begins.
+- Left alone on level ground, Minoky sits down, washes a paw, looks up to meow and eventually curls up to sleep. `src/mood.js` schedules these behaviours. A mouse pointer resting beside her earns one rub, and a tap on her head or body is a pat.
+- With the dev server running, open the [five poses](http://localhost:5173/minoky/tools/studio.html?sheet), [portrait](http://localhost:5173/minoky/tools/studio.html?motion=sit&views=portrait&face&cols=1) or [animated turn](http://localhost:5173/minoky/tools/studio.html?motion=turn&views=front&live). The studio accepts `motion=walk|turn|pivot|idle|sit|groom|beg|sleep|rub`, `views=side,rear,front,portrait,game,away,top` and `cols`. Add `grid` to check contacts.
 - At each perspective crossing, `src/gait.js` shifts Minoky along the camera's line of sight. Minoky moves to the nearer path before the nose reaches the edge and moves to the farther path once the tail clears it. If the cat's proportions change, check `noseReach` and `tailReach` against the animated mesh in `tests/gait.test.js`.
 - The first player gesture starts the synthesized Web Audio soundscape. Visual cues remain available with sound off.
 - Three.js uses WebGPU with a WebGL 2 fallback. The renderer can reduce resolution in steps if the frame rate stays below 29 fps.
@@ -73,11 +77,10 @@ For browser tests, install the engines with `npx playwright install chromium web
 - `--quick` advances the animation clock faster for browser regression tests.
 - `--landscape` plays The Cloister in landscape orientation.
 
-The Cloister route has run on macOS with Chromium using WebGL 2. Tests use a 390 × 844 touch viewport and check the title at 1280 × 800.
+The full route has run on macOS with Chromium using WebGL 2 and WebKit using WebGPU. Tests use a 390 × 844 touch viewport and check the title at 1280 × 800.
 
 ### Remaining playtests
 
-- Run the full route and the WebKit WebGPU route after the Cloister redesign.
 - Serve `dist/` over HTTPS at the intended path. Measure frame rate during rotations, stair deployment and the crossing on an iPhone and a mid-range Android phone. Aim for at least 30 fps, ideally 60. Check pinch zoom, wake from sleep and silent mode.
 - Give three to five people the fullscreen game without instructions or a walkthrough. Observe their first gesture, discovery of rotation, first crossing, discovery of the sliders, sticking points and any interventions. Afterwards, ask them to explain how the bridge connects.
 - Record device model, browser, frame rate, any loss of sight of Minoky and moments of hesitation. Use these observations to guide the look and layout of future levels.
