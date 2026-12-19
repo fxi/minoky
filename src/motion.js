@@ -1,10 +1,17 @@
 import { route, places, clamp, smooth, steps, forestWalk } from './level.js'
 import { makeTrack, flatPose, settle } from './gait.js'
 
-export function createMotion(cat, stage, sound) {
-  const state = { node: 'start', view: 0, fold: 0, unfolding: false, ending: 0, passage: null }
+export function createMotion(cat, stage, sound, crossing = false) {
+  const state = {
+    node: crossing ? 'left' : 'start',
+    view: 0,
+    fold: crossing ? 1 : 0,
+    unfolding: false,
+    ending: 0,
+    passage: null,
+  }
   const pos = cat.scene.position
-  pos.set(...places.start)
+  pos.set(...places[state.node])
   let pose = flatPose(0, 0, 0)
   let track,
     goalNode,

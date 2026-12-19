@@ -11,7 +11,9 @@ The first playable level sets the [visual and technical baseline](./README.md#ba
 - A rectangular doorway leads into a sunlit garden. Rotate around it to see the void behind it. The camera follows Minoky across the threshold in a single uninterrupted walk. The crossing is one-way and the clearing marks the end of the demo.
 - The camera snaps to four angles, 90° apart. A steeper rear angle keeps Minoky visible. The navigation graph defines connections, which the game evaluates at rest. The current walk finishes before the player can rotate the view again.
 - The first gesture starts the ambient sound. Audio cues for alignment, mechanisms and the crossing accompany visible changes. The whole route works in silence.
-- Machines, codes, relative gravity, progress saving and forest puzzles remain open. The WebGL 2 fallback is active. See the [test plan](./README.md#validation) for outstanding checks.
+- The title screen shows Minoky in the complex and offers Play, Levels and Credits. Any completed level can be played again. Finishing The Ascent unlocks direct access to the crossing into the clearing.
+- The sound preference and level completion persist locally. A paused run remains available while the page stays open.
+- Machines, codes, relative gravity and forest puzzles remain open. The WebGL 2 fallback is active. See the [test plan](./README.md#validation) for outstanding checks.
 
 ## Original design draft
 

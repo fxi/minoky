@@ -22,12 +22,12 @@ export function createPortal(scene, city, forest, backdrop) {
   let refreshAt = 0
   let inside = false
 
-  function draw(renderer, camera, passage, time) {
+  function draw(renderer, camera, passage, time, title = false) {
     // At this point the frame lies outside the frustum on every side.
     // Keep drawing exactly the same garden with exactly the same camera.
     camera.getWorldDirection(direction)
     inside = !!passage && passage.travel > 0 && camera.position.z < gz + 0.1
-    const through = camera.position.z > gz && direction.z < 0
+    const through = !title && camera.position.z > gz && direction.z < 0
     renderer.getDrawingBufferSize(size)
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     // Only the pollen moves in a stationary distant view. Invalidate the

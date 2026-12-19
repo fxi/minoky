@@ -1,5 +1,6 @@
 import { followThrough } from './portal.js'
 import * as T from 'three/webgpu'
+import { createMenu, createTitle } from './menu.js'
 import { createStage } from './stage.js'
 import { createCat } from './cat.js'
 import { createSound } from './sound.js'
@@ -8,7 +9,6 @@ import { places, edges, angleFor, elevation, viewFor, turn, smooth, clamp } from
 
 const el = (id) => document.getElementById(id)
 const canvas = el('game')
-const menu = document.querySelector('dialog')
 
 async function play() {
   const renderer = new T.WebGPURenderer({
@@ -23,20 +23,18 @@ async function play() {
   const overview = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 110)
   let camera = overview
   const sound = createSound()
-  const motion = createMotion(cat, stage, sound)
-  const { state } = motion
+  let motion = createMotion(cat, stage, sound)
+  let state = motion.state
+  const title = createTitle(stage, cat)
+  const savedPosition = new T.Vector3()
   stage.scene.add(cat.scene)
   const pointers = new Map()
   let time = 0,
     angle = angleFor(0),
     zoom = 1,
     snap,
-    gesture,
-    muted = false
-  let px,
-    width,
-    height,
-    paused = false
+    gesture
+  let px, width, height
   const mist = el('mist'),
     motes = el('motes')
   const targets = ['start', 'left', 'right', 'gate', 'summit', 'near', 'far'].map(
@@ -120,8 +118,7 @@ async function play() {
     camera.updateMatrixWorld()
     cat.visibility(stage.city, eye, camera, approach > 0.45)
     mist.style.opacity = motes.style.opacity = 1 - approach
-    if (state.ending > 0.35) el('replay').hidden = false
-    el('pause').hidden = state.ending > 0
+    if (state.ending > 0.35 && menu.screen === 'playing') menu.finish()
   }
   function project(point) {
     const v = new T.Vector3(...point).project(camera)
@@ -183,13 +180,21 @@ async function play() {
     snap = { index, from: angle, start: time }
     cat.look()
   }
-  const blocked = () => paused || motion.walking || !!snap || state.unfolding || state.ending > 0
+  const blocked = () =>
+    menu.screen !== 'playing' || motion.walking || !!snap || state.unfolding || state.ending > 0
   const span = () => {
     const [a, b] = pointers.values()
     return Math.hypot(a.x - b.x, a.y - b.y)
   }
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || pointers.size >= 2 || (blocked() && !state.ending)) return
+    if (
+      menu.title ||
+      menu.screen === 'pause' ||
+      e.button !== 0 ||
+      pointers.size >= 2 ||
+      (blocked() && !state.ending)
+    )
+      return
     sound.start()
     canvas.setPointerCapture(e.pointerId)
     const { clientX: x, clientY: y } = e
@@ -227,10 +232,6 @@ async function play() {
     { passive: false }
   )
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !paused && !state.ending) {
-      e.preventDefault()
-      el('pause').click()
-    }
     if (blocked() || gesture) return
     if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
       sound.start()
@@ -238,39 +239,28 @@ async function play() {
     }
     if (e.key === '0') zoom = 1
   })
-  el('pause').onclick = () => {
-    paused = true
-    sound.pause(true)
-    menu.showModal()
-    el('resume').focus()
-  }
-  el('resume').onclick = () => menu.close()
-  menu.onclose = () => {
-    paused = false
-    sound.pause(false)
-  }
-  function setMuted(value) {
-    muted = value
-    sound.mute(muted)
-    if (paused) sound.pause(true)
-    el('mute').setAttribute('aria-pressed', muted)
-    el('mute').setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound')
-  }
-  try {
-    if (localStorage.getItem('minoky.mute') === 'yes') setMuted(true)
-  } catch {
-    /* Private browsing can disable storage. */
-  }
-  el('mute').onclick = () => {
-    setMuted(!muted)
-    try {
-      localStorage.setItem('minoky.mute', muted ? 'yes' : 'no')
-    } catch {
-      /* Session only. */
-    }
-  }
-  el('restart').onclick = el('replay').onclick = () => location.reload()
-  document.addEventListener('visibilitychange', () => sound.pause(document.hidden || paused))
+  const menu = createMenu(sound, {
+    start(id) {
+      pointers.clear()
+      snap = gesture = null
+      zoom = 1
+      angle = angleFor(0)
+      const crossing = id === 'crossing'
+      motion = createMotion(cat, stage, sound, crossing)
+      state = motion.state
+      if (crossing) motion.tap('gate', time)
+      else sound.chord([110, 164.81, 329.63])
+    },
+    suspend() {
+      savedPosition.copy(cat.scene.position)
+    },
+    resume() {
+      cat.scene.position.copy(savedPosition)
+    },
+    look() {
+      cat.look()
+    },
+  })
   for (let i = 0; i < 30; i++) {
     const dot = document.createElement('i')
     dot.style.cssText =
@@ -293,7 +283,12 @@ async function play() {
     const interval = (now - previous) * 0.001
     const dt = Math.min(0.066, interval)
     previous = now
-    if (paused || document.hidden) return
+    if (menu.screen === 'pause' || document.hidden) return
+    if (menu.title) {
+      mist.style.opacity = motes.style.opacity = 1
+      title(renderer, width, height, dt)
+      return
+    }
     // A sustained slow frame rate can reduce resolution, without changing
     // the camera transform or the CSS coordinates used for hit testing.
     if (time > 0.6 && interval < 0.25 && renderer.getPixelRatio() > 1) {
@@ -326,6 +321,7 @@ async function play() {
   if (import.meta.env.DEV && location.search.includes('test')) {
     window.minoky = () => ({
       ...state,
+      screen: menu.screen,
       time,
       inside: stage.portal.inside,
       world: cat.scene.position.toArray(),
@@ -346,5 +342,6 @@ async function play() {
 
 play().catch((error) => {
   console.error(error)
+  el('title').hidden = true
   el('error').hidden = false
 })

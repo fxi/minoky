@@ -85,7 +85,7 @@ export async function createStage() {
       pad.material.opacity = 0.78 * clamp(1 - 8 * foot.lift)
     }
     const t = (time - touched) * 1.8
-    ripple.visible = t < 1
+    ripple.visible = !state.preview && t >= 0 && t < 1
     ripple.scale.setScalar(0.32 + t)
     ripple.material.opacity = clamp(1 - t)
   }

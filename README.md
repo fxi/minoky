@@ -10,9 +10,11 @@ Run `npm run build` followed by `npm run preview` to check the production versio
 
 ## Controls
 
+- Select **Play** or open **Levels** to start The Ascent. After finishing it, **Replay the crossing** starts on the pressure plate with the stairs unfolded.
 - Tap or click a destination. When Minoky stops, drag horizontally or use the left and right arrow keys to rotate the world.
 - Pinch or scroll to zoom. Press 0 to reset the framing.
-- Pause to mute the sound, resume or restart. The browser remembers the sound preference when local storage is available.
+- Pause to mute the sound, resume, restart or return to the main menu. **Continue** restores a paused run while the page stays open. The browser remembers the sound preference and completed levels when local storage is available.
+- Navigate menus with Tab or the up and down arrows, then press Enter. Escape goes back or toggles pause.
 
 <details>
 <summary>Walkthrough</summary>
@@ -36,6 +38,7 @@ The Ascent sets the visual and technical baseline. Use concept images to explore
 
 ## Implementation
 
+- The title screen frames Minoky in front of the doorway using the same 3D scene and a dedicated camera in `src/menu.js`. Returning to the menu from pause keeps the level clock frozen.
 - `src/level.js` defines the paths and crossing conditions. `src/complex.js` and `src/shafts.js` build the industrial complex and surrounding towers in 3D. The renderer caches the tower view while the camera is stationary. The concrete and iron textures are in `public/charbon.webp` and `public/oxyde.webp`.
 - The one-way doorway shows the forest from the front and open space from behind. In `src/portal.js`, both worlds share a camera. The orthographic view gradually gains perspective as Minoky approaches. Once the frame leaves the field of view, only the forest needs rendering. The walk continues along a single path. `src/garden.js` models the path, ruins and five distant layers of trees.
 - The GLB contains the pieces of Minoky's body. `src/body.js` assembles and animates them. The spine and tail deform every frame. The elbows, knees and hocks follow the paw contacts calculated in `src/gait.js`. Geometry and foot placement share the same tread depth and riser height. To rebuild the GLB with Blender 5, run `blender -b --factory-startup --python-exit-code 1 --python tools/minoky.py` from the project root.
@@ -48,6 +51,7 @@ Run `npm test` to check navigation, paw placement, bridge alignment and speed at
 
 For browser tests, install the engines with `npx playwright install chromium webkit`. Run `npm run test:browser` and `npm run test:browser -- webkit`. An optional executable path can follow the browser name. Tests start Vite, use the game controls and save screenshots in `.test-results/`.
 
+- `--menu` checks the title screen, credits, level selection, pause, resume and restart.
 - `--landscape` crosses the threshold in landscape orientation from the second viewpoint.
 - `--record` exports the final walk in fixed 1/30-second steps.
 

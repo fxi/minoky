@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#100f10" />
-    <title>Minoky · The Ascent</title>
+    <title>Minoky</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23ffdfa2'/%3E%3Cpath d='M5 6L12 12H20L27 6V21L16 28L5 21Z' fill='%23131b31'/%3E%3C/svg%3E"
@@ -12,35 +12,73 @@
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
-    <main id="world">
+    <main id="world" data-screen="loading">
       <canvas id="game" aria-label="Minoky, a 3D exploration game"></canvas>
       <div id="mist"></div>
       <div id="motes"></div>
-      <button id="pause" aria-label="Pause" hidden>
-        <svg viewBox="0 0 32 32"><path d="M12 9v14M20 9v14" /></svg>
-      </button>
-      <button id="replay" aria-label="Replay" hidden>
-        <svg viewBox="0 0 32 32"><path d="M8 12a9 9 0 1 1 0 9M8 6v6h6" /></svg>
-      </button>
-      <dialog>
-        <h1>Minoky</h1>
-        <p>The Ascent</p>
-        <div>
-          <button id="restart" aria-label="Restart">
-            <svg viewBox="0 0 32 32"><path d="M8 12a9 9 0 1 1 0 9M8 6v6h6" /></svg>
-          </button>
-          <button id="resume" aria-label="Resume">
-            <svg viewBox="0 0 32 32"><path d="M11 7l14 9-14 9Z" fill="currentColor" /></svg>
-          </button>
-          <button id="mute" aria-label="Mute sound" aria-pressed="false">
-            <svg viewBox="0 0 32 32">
-              <path d="M5 13h5l6-6v18l-6-6H5Z" />
-              <path id="waves" d="M20 12q4 4 0 8M24 8q8 8 0 16" />
-              <path id="cross" d="M21 13l6 6m-6 0 6-6" />
+      <section id="title" aria-label="Minoky menu">
+        <h1 aria-label="Minoky">
+          <svg viewBox="0 0 495 84" aria-hidden="true">
+            <g fill="none" stroke="currentColor" stroke-width="7" stroke-linejoin="bevel">
+              <path d="M4 82V4h2l31 49L68 4h2v78M106 2v80M142 82V4h2l56 76h2V2" />
+              <path d="M251 5h34l16 16v42l-16 16h-34l-16-16V21Z" />
+              <path d="M334 2v80m2-33 54-46m-34 29 36 49M421 3l34 44 34-44M455 47v35" />
+            </g>
+            <path fill="#ff731e" d="m268 17 5 25-5 25-5-25z" />
+          </svg>
+        </h1>
+        <div class="loading" role="status" aria-label="Loading"></div>
+        <nav id="home" aria-label="Main menu" hidden>
+          <button id="play">Play</button>
+          <button id="levels">Levels</button>
+          <button id="credits">Credits</button>
+        </nav>
+        <nav id="selection" aria-label="Levels" hidden>
+          <h2>Levels</h2>
+          <button id="ascent">
+            <span class="number">01</span> The Ascent
+            <svg id="complete" aria-label="Completed" viewBox="0 0 24 24" hidden>
+              <path d="m4 12 5 5L20 6" />
             </svg>
           </button>
-        </div>
-      </dialog>
+          <button id="crossing" hidden>Replay the crossing</button>
+          <button class="back">Back</button>
+        </nav>
+        <section id="cast" aria-label="Credits" hidden>
+          <h2>Credits</h2>
+          <p>Game design &amp; art direction</p>
+          <strong>fxi</strong>
+          <p>Development &amp; animation</p>
+          <strong>fxi &amp; Codex</strong>
+          <p>Tools</p>
+          <strong>Three.js · Blender · ImageGen</strong>
+          <button id="creditsBack" class="back">Back</button>
+        </section>
+      </section>
+      <nav id="break" aria-label="Pause" hidden>
+        <h2>Pause</h2>
+        <button id="resume">Resume</button>
+        <button id="restart">Restart</button>
+        <button class="to-home">Main menu</button>
+      </nav>
+      <button id="mute" class="icon" aria-label="Mute sound" aria-pressed="false" hidden>
+        <svg viewBox="0 0 32 32">
+          <path d="M5 13h5l6-6v18l-6-6H5Z" />
+          <path id="waves" d="M20 12q4 4 0 8M24 8q8 8 0 16" />
+          <path id="cross" d="M21 13l6 6m-6 0 6-6" />
+        </svg>
+      </button>
+      <button id="pause" class="icon" aria-label="Pause" hidden>
+        <svg viewBox="0 0 32 32"><path d="M12 9v14M20 9v14" /></svg>
+      </button>
+      <nav id="finish" aria-label="Level complete" hidden>
+        <button id="replay" class="icon" aria-label="Replay">
+          <svg viewBox="0 0 32 32"><path d="M8 12a9 9 0 1 1 0 9M8 6v6h6" /></svg>
+        </button>
+        <button class="icon to-home" aria-label="Main menu">
+          <svg viewBox="0 0 32 32"><path d="M5 14 16 5l11 9v12h-8v-8h-6v8H5Z" /></svg>
+        </button>
+      </nav>
       <p id="error" role="alert" hidden>
         Minoky could not start. Enable hardware acceleration in your browser and reload the page.
       </p>
