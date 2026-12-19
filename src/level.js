@@ -1,0 +1,68 @@
+// The camera looks along a diagonal. After one quarter turn its viewing
+// vector is parallel to the offset between the two lips of the bridge.
+export const elevation = Math.atan(0.75 / Math.SQRT2)
+export const turn = Math.PI / 2
+export const angleFor = (index) => Math.PI / 4 - turn * index
+export const viewFor = (index) => ((index % 4) + 4) % 4
+
+export const places = {
+  start: [0, 0, 5.6],
+  right: [0, 3, 0],
+  near: [-2.55, 3, 0],
+  far: [-3.55, 3.75, 1],
+  left: [-5.9, 3.75, 1],
+  summit: [-5.9, 6.75, -4.6],
+  gate: [-5.9, 6.75, -6.3],
+  clearing: [-5.9, 6.75, -12.9],
+}
+export const forestWalk = places.gate[2] - places.clearing[2]
+export const radius = 0.8
+export const steps = 15
+export const flight = places.start[2] - places.right[2] - 2 * radius
+export const treadDepth = flight / steps
+export const rise = (places.right[1] - places.start[1]) / steps
+export const edges = [
+  { from: 'start', to: 'right', stairs: true },
+  { from: 'right', to: 'near' },
+  { from: 'near', to: 'far', view: 1 },
+  { from: 'far', to: 'left' },
+  { from: 'left', to: 'summit', stairs: true, folding: true },
+  { from: 'summit', to: 'gate' },
+]
+
+// The passage over the seam has zero screen length. Only its two adjoining
+// platforms can be destinations, never a point in the empty space.
+export function route(origin, goal, view, open) {
+  const seen = new Set([origin])
+  const queue = [[origin, []]]
+  for (const [node, path] of queue) {
+    if (node === goal) return path
+    for (const edge of edges) {
+      if (edge.view !== undefined && edge.view !== view) continue
+      if (edge.folding && !open) continue
+      const next = edge.from === node ? edge.to : edge.to === node ? edge.from : null
+      if (!next || seen.has(next)) continue
+      seen.add(next)
+      queue.push([next, [...path, { ...edge, from: node, to: next }]])
+    }
+  }
+  return null
+}
+
+export const smooth = (t) => t * t * (3 - 2 * t)
+export const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
+
+export function sample(edge, t) {
+  const a = places[edge.from],
+    b = places[edge.to]
+  const p = a.map((value, i) => value + (b[i] - value) * t)
+  if (edge.stairs) {
+    const length = Math.abs(b[2] - a[2])
+    // A tread is already one riser high at its leading edge. The body
+    // follows the centres of the treads, with its feet sampled separately.
+    const lead = b[1] > a[1] ? treadDepth / 2 : -treadDepth / 2
+    const u = clamp((t * length - radius + lead) / flight)
+    p[1] = a[1] + (b[1] - a[1]) * u
+  }
+  return p
+}
