@@ -180,11 +180,12 @@ h1 svg {
   transform: scaleX(0.1);
   transition: opacity 0.18s, transform 0.18s;
 }
-:is(#title nav, #break):not(:has(button:is(:hover, :focus-visible))) button:first-of-type,
+:is(#home, #named, #break):not(:has(button:is(:hover, :focus-visible))) > button:first-of-type,
 :is(#title, #break) button:is(:hover, :focus-visible) {
   color: #fff6e6;
 }
-:is(#title nav, #break):not(:has(button:is(:hover, :focus-visible))) button:first-of-type::before,
+:is(#home, #named, #break):not(:has(button:is(:hover, :focus-visible)))
+  > button:first-of-type::before,
 :is(#title, #break) button:is(:hover, :focus-visible)::before {
   opacity: 1;
   transform: none;
@@ -207,15 +208,65 @@ h1 svg {
   font-weight: 400;
   letter-spacing: 0.04em;
 }
-#creditsBack {
+#cast small {
+  margin-top: 0.35em;
+  font-size: clamp(11px, 0.9vw, 15px);
+  letter-spacing: 0.04em;
+  color: #c2b4a6;
+}
+#title .back {
+  font-size: clamp(12px, 1vw, 18px);
   margin-top: 1em;
 }
-#creditsBack::after {
+#title .back::after {
   content: '←';
   order: -1;
   margin-right: 0.7em;
 }
-#cast h2,
+#named {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.number {
+  font-variant-numeric: tabular-nums;
+  color: #ff9957;
+  margin-right: 1em;
+}
+#named svg {
+  width: 1.2em;
+  margin-left: 1em;
+  color: #ff9957;
+}
+/* Locked levels stay legible but answer to nothing. */
+#named button:disabled {
+  color: #7b736c;
+  cursor: default;
+}
+#named button:disabled::before {
+  display: none;
+}
+#named button:disabled :is(.number, svg) {
+  color: inherit;
+}
+#soon {
+  display: grid;
+  grid-template-columns: repeat(4, clamp(44px, 3.6vw, 64px));
+  gap: clamp(8px, 0.7vw, 12px);
+  margin-top: 0.6em;
+}
+#soon span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  font-size: clamp(12px, 1vw, 18px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+  color: #7b736c;
+  border: 1px solid #fff4db24;
+  background: #12101066;
+}
+#title h2,
 #break h2 {
   font-size: clamp(11px, 0.94vw, 16px);
   font-weight: 500;

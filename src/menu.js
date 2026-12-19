@@ -19,6 +19,18 @@ function save(key, value) {
   }
 }
 
+// Levels in play order. Unnamed entries are slots for levels to come.
+const levels = [
+  { id: 'ascent', name: 'The Ascent' },
+  { id: 'cloister', name: 'The Cloister' },
+  ...Array(8).fill(null),
+]
+const icons = {
+  solved: ['Completed', 'm4 12 5 5L20 6'],
+  locked: ['Locked', 'M6 11h12v9H6Zm3 0V8a3 3 0 0 1 6 0v3'],
+}
+const number = (index) => String(index + 1).padStart(2, '0')
+
 // Reuse the summit, lights and articulated cat for the title shot.
 export function createTitle(stage, cat) {
   const camera = new T.PerspectiveCamera(36, 1, 0.05, 106)
@@ -55,11 +67,18 @@ export function createTitle(stage, cat) {
 export function createMenu(sound, { start, resume, suspend, look }) {
   let screen = 'loading'
   let muted = get('mute')
-  let ascentComplete = get('ascent')
-  let cloisterComplete = get('cloister')
+  // A level is stored as solved under its own name.
+  const solved = Object.fromEntries(levels.filter(Boolean).map(({ id }) => [id, get(id)]))
+  const open = (index) => index === 0 || !!solved[levels[index - 1]?.id]
+  function solve(id) {
+    if (solved[id]) return
+    solved[id] = true
+    save(id, true)
+  }
   let suspended = false
   let current = 'ascent'
-  const isTitle = () => screen === 'home' || screen === 'cast'
+  const pages = ['home', 'selection', 'cast']
+  const isTitle = () => pages.includes(screen)
   const syncAudio = () => sound.pause(document.hidden || screen === 'pause')
 
   function show(next, focus) {
@@ -67,12 +86,10 @@ export function createMenu(sound, { start, resume, suspend, look }) {
     world.dataset.screen = next
     world.dataset.scene = !isTitle() && current === 'cloister' ? 'cloister' : 'ascent'
     el('title').hidden = !isTitle()
-    el('home').hidden = next !== 'home'
-    el('cast').hidden = next !== 'cast'
+    for (const page of pages) el(page).hidden = next !== page
     el('break').hidden = next !== 'pause'
     el('mute').hidden = !isTitle() && next !== 'pause'
     el('play').textContent = suspended ? 'Continue' : 'Play'
-    el('switchScene').textContent = current === 'cloister' ? 'The Ascent' : 'The Cloister'
     syncAudio()
     if (focus) el(focus).focus({ preventScroll: true })
     else if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
@@ -95,7 +112,9 @@ export function createMenu(sound, { start, resume, suspend, look }) {
   }
 
   function enter() {
-    if (screen === 'home' && !suspended) return launch('ascent')
+    // A new game starts at the first level still to solve.
+    if (screen === 'home' && !suspended)
+      return launch(levels.find((level) => level && !solved[level.id])?.id ?? levels[0].id)
     sound.start()
     if (suspended) resume()
     suspended = false
@@ -112,11 +131,43 @@ export function createMenu(sound, { start, resume, suspend, look }) {
 
   el('play').onclick = el('resume').onclick = enter
   el('restart').onclick = () => launch(current)
-  el('switchScene').onclick = () => launch(current === 'cloister' ? 'ascent' : 'cloister')
   document.querySelectorAll('.to-home').forEach((button) => {
     button.onclick = home
   })
+  // Solved levels and the next one can be entered. The rest stay greyed.
+  function listLevels() {
+    el('named').replaceChildren()
+    el('soon').replaceChildren()
+    levels.forEach((level, index) => {
+      if (!level) {
+        const slot = document.createElement('span')
+        slot.role = 'listitem'
+        slot.textContent = number(index)
+        slot.ariaLabel = 'Level ' + number(index) + ', locked'
+        return el('soon').append(slot)
+      }
+      const button = document.createElement('button')
+      const state = solved[level.id] ? 'solved' : open(index) ? null : 'locked'
+      button.id = level.id
+      button.disabled = state === 'locked'
+      button.innerHTML = '<span class="number">' + number(index) + '</span>' + level.name
+      if (state) {
+        const [label, path] = icons[state]
+        button.insertAdjacentHTML(
+          'beforeend',
+          '<svg viewBox="0 0 24 24" aria-label="' + label + '"><path d="' + path + '" /></svg>'
+        )
+      }
+      button.onclick = () => launch(level.id)
+      el('named').append(button)
+    })
+  }
+  el('levels').onclick = () => {
+    listLevels()
+    show('selection', levels[0].id)
+  }
   el('credits').onclick = () => show('cast', 'creditsBack')
+  el('levelsBack').onclick = () => show('home', 'levels')
   el('creditsBack').onclick = () => show('home', 'credits')
   const pause = () => show('pause', 'resume')
   el('mute').onclick = () => {
@@ -132,11 +183,13 @@ export function createMenu(sound, { start, resume, suspend, look }) {
     if (e.key === 'Escape') {
       if (screen === 'playing') pause()
       else if (screen === 'pause') enter()
-      else if (screen === 'cast') show('home', 'credits')
+      else if (screen !== 'home' && isTitle()) document.querySelector('#' + screen + ' .back').click()
       else if (suspended) enter()
     }
     if (screen === 'playing' || !['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key)) return
-    const list = [...world.querySelectorAll('button')].filter((b) => b.getClientRects().length)
+    const list = [...world.querySelectorAll('button:enabled')].filter(
+      (b) => b.getClientRects().length
+    )
     if (e.key === 'Enter' && !list.includes(document.activeElement)) {
       e.preventDefault()
       list[0]?.click()
@@ -163,16 +216,10 @@ export function createMenu(sound, { start, resume, suspend, look }) {
     arrive(inCloister) {
       current = inCloister ? 'cloister' : 'ascent'
       world.dataset.scene = current
-      if (inCloister && !ascentComplete) {
-        ascentComplete = true
-        save('ascent', true)
-      }
+      if (inCloister) solve('ascent')
     },
     finish() {
-      if (!cloisterComplete) {
-        cloisterComplete = true
-        save('cloister', true)
-      }
+      solve('cloister')
     },
   }
 }

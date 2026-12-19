@@ -12,7 +12,7 @@ The first playable level sets the [visual and technical baseline](./README.md#ba
 - The Cloister crosses Escher with Le Corbusier: pale board-marked concrete over a midnight void, soft-cornered masses, brise-soleil screens and warm light at each threshold. A ball on the central drum slides between three stops. The middle stop extends a beam to the drum. The last stop retracts it and draws the second staircase out of the wall. A fillet carries Minoky onto a vertical wall, and one viewpoint joins its crest to the upper landing. The goal is the glowing chapel door at the summit.
 - The camera snaps to four angles, 90° apart. A steeper rear angle keeps Minoky visible. The navigation graph defines connections, which the game evaluates at rest. The camera can turn during ordinary walks. The view stays fixed while crossing a perspective seam.
 - The first gesture starts the ambient sound. Audio cues for alignment, mechanisms and the crossing accompany visible changes. The whole route works in silence.
-- The title screen shows Minoky in the complex and offers Play and Credits. The pause menu starts either level directly.
+- The title screen shows Minoky in the complex and offers Play, Levels and Credits. Levels lists ten levels, two of them named. Solved levels and the next one can be entered. The others are greyed out.
 - The sound preference and level completion persist locally. A paused run remains available while the page stays open.
 - Machines, codes and relative gravity remain open. The WebGL 2 fallback is active. See the [test plan](./README.md#validation) for outstanding checks.
 

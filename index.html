@@ -30,24 +30,33 @@
         <div class="loading" role="status" aria-label="Loading"></div>
         <nav id="home" aria-label="Main menu" hidden>
           <button id="play">Play</button>
+          <button id="levels">Levels</button>
           <button id="credits">Credits</button>
+        </nav>
+        <nav id="selection" aria-label="Levels" hidden>
+          <h2>Levels</h2>
+          <div id="named"></div>
+          <div id="soon" role="list" aria-label="Levels to come"></div>
+          <button id="levelsBack" class="back">Back</button>
         </nav>
         <section id="cast" aria-label="Credits" hidden>
           <h2>Credits</h2>
-          <p>Game design &amp; art direction</p>
+          <p>Author</p>
           <strong>fxi</strong>
-          <p>Development &amp; animation</p>
-          <strong>fxi, Codex, Claude &amp; Gemini</strong>
-          <p>Tools</p>
-          <strong>Three.js · Blender · ImageGen</strong>
-          <button id="creditsBack">Back</button>
+          <small>Game design, direction and code</small>
+          <p>Art</p>
+          <strong>fxi</strong>
+          <small>With Codex, Claude and Gemini · Blender · ImageGen</small>
+          <p>Licenses</p>
+          <strong>Minoky © 2026 fxi</strong>
+          <small>Three.js · MIT License</small>
+          <button id="creditsBack" class="back">Back</button>
         </section>
       </section>
       <nav id="break" aria-label="Pause" hidden>
         <h2>Pause</h2>
         <button id="resume">Resume</button>
         <button id="restart">Restart</button>
-        <button id="switchScene">The Cloister</button>
         <button class="to-home">Main menu</button>
       </nav>
       <button id="mute" class="icon" aria-label="Mute sound" aria-pressed="false" hidden>

@@ -29,6 +29,9 @@ try {
     if (m.type() === 'error') errors.push(m.text())
     if (['warning', 'error'].includes(m.type())) console.log(m.text().slice(0, 500))
   })
+  // Entering The Cloister directly needs The Ascent on record as solved.
+  const unlocked = process.argv.includes('--cloister')
+  if (unlocked) await page.addInitScript(() => localStorage.setItem('minoky.ascent', 'yes'))
   if (process.argv.includes('--quick')) {
     await page.addInitScript(() => {
       const native = window.requestAnimationFrame.bind(window)
@@ -126,10 +129,23 @@ try {
   // 1. Streamlined title screen
   await screen('home')
   assert.equal(await page.locator('html').getAttribute('lang'), 'en')
-  assert.deepEqual(await page.locator('#home button').allTextContents(), ['Play', 'Credits'])
+  assert.deepEqual(await page.locator('#home button').allTextContents(), ['Play', 'Levels', 'Credits'])
+  // Levels: solved ones and the next one are open, the rest are greyed.
+  await page.locator('#levels').tap()
+  await screen('selection')
+  assert.deepEqual(await page.locator('#named button').allTextContents(), [
+    '01The Ascent',
+    '02The Cloister',
+  ])
+  assert.equal(await page.locator('#ascent').isEnabled(), true)
+  assert.equal(await page.locator('#cloister').isEnabled(), unlocked)
+  assert.equal(await page.locator('#soon span').count(), 8)
+  await shot('levels')
+  await page.locator('#levelsBack').tap()
+  await screen('home')
   await page.locator('#credits').tap()
   await screen('cast')
-  assert.match(await page.locator('#cast').innerText(), /Claude & Gemini/i)
+  assert.match(await page.locator('#cast').innerText(), /Claude and Gemini/i)
   await shot('credits')
   await page.locator('#creditsBack').tap()
   await screen('home')
@@ -149,7 +165,10 @@ try {
     await page.keyboard.press('Escape')
     await screen('pause')
     await shot('pause')
-    await page.locator('#switchScene').tap()
+    await page.locator('.to-home').tap()
+    await screen('home')
+    await page.locator('#levels').tap()
+    await page.locator('#cloister').tap()
     await screen('playing')
     if (landscape) await page.setViewportSize({ width: 1194, height: 672 })
     await cloisterWalk()
@@ -176,6 +195,13 @@ try {
     await page.waitForFunction(() => window.minoky().passage?.travel >= 0.4)
     await shot('portal-crossing')
     await cloisterWalk()
+    // Both levels now show as solved.
+    await page.keyboard.press('Escape')
+    await screen('pause')
+    await page.locator('.to-home').tap()
+    await page.locator('#levels').tap()
+    assert.equal(await page.locator('#named svg[aria-label=Completed]').count(), 2)
+    await shot('levels-solved')
     assert.deepEqual(errors, [])
     console.log('Pass — full route: title, credits, Ascent, live portal crossing and Cloister')
   }

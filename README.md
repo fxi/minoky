@@ -10,13 +10,13 @@ Run `npm run build` followed by `npm run preview` to check the production versio
 
 ## Controls
 
-- Select **Play** to start in The Ascent. **Credits** lists the people and tools behind the game. From pause, **The Cloister** or **The Ascent** starts the other level directly.
+- Select **Play** to start the first level still to solve. **Levels** lists all ten levels: solved levels and the next one can be entered, the others are greyed out. Two levels are named so far and eight slots are reserved. **Credits** lists the author, the art and the licenses.
 - Tap anywhere along a walkable surface, including individual stair treads. Minoky follows the whole connected route to the chosen spot. An unreachable destination gets a shake of the head.
 - Tap the stone doorway to cross between worlds. The stairs keep their state. Drag horizontally or use the arrow keys to orbit. The camera can turn during ordinary walks. A perspective crossing holds the view until Minoky clears the seam.
 - Pinch or scroll to zoom. Press 0 to reset the framing.
 - In The Ascent, pull the metal grip beside the folded stairs down to the lower contact. Push it up to retract the steps. It holds intermediate positions and locks when Minoky is on the steps.
 - In The Cloister, drag the black ball on the central drum along its slot. It settles on one of three stops and locks while Minoky stands on a moving piece.
-- Hold still for 650 ms or press Escape to pause. From there you can mute the sound, resume, restart, switch level or return to the main menu. **Continue** restores a paused run while the page stays open. The browser remembers the sound preference and completed levels when local storage is available.
+- Hold still for 650 ms or press Escape to pause. From there you can mute the sound, resume, restart or return to the main menu. **Continue** restores a paused run while the page stays open. The browser remembers the sound preference and completed levels when local storage is available.
 - Navigate menus with Tab or the up and down arrows, then press Enter. Escape goes back or toggles pause.
 
 <details>
@@ -50,6 +50,7 @@ The Ascent sets the visual and technical baseline. Use concept images to explore
 
 ## Implementation
 
+- `src/menu.js` lists the levels in play order, with empty entries for levels to come. A level opens once the previous one is solved. Add a name and an id there to open a slot.
 - The title screen frames Minoky in front of the doorway using the same 3D scene and a dedicated camera in `src/menu.js`. Returning to the menu from pause keeps the level clock frozen.
 - `src/level.js` defines the paths and crossing conditions of The Ascent. `src/complex.js` and `src/shafts.js` build the industrial complex and surrounding towers in 3D. The renderer caches the tower view while the camera is stationary. The concrete and iron textures are in `public/charbon.webp` and `public/oxyde.webp`.
 - The two sides of the doorway share a camera, a threshold and a single walking track. `src/portal.js` renders the destination through the opening with the same camera, then exchanges the two views when the camera crosses the threshold. The camera moves down to Minoky's height and arcs back to the overview on arrival.
@@ -68,7 +69,7 @@ Run `npm test` to check navigation, paw placement, bridge alignment, constant sp
 For browser tests, install the engines with `npx playwright install chromium webkit`. Run `npm run test:browser` and `npm run test:browser -- webkit`. An optional executable path can follow the browser name. Tests start Vite, use the game controls and save screenshots in `.test-results/`.
 
 - With no option, the test plays The Ascent, crosses the doorway and plays The Cloister to the end.
-- `--cloister` starts The Cloister from the pause menu and plays it to the end.
+- `--cloister` records The Ascent as solved, enters The Cloister from the level list and plays it to the end.
 - `--quick` advances the animation clock faster for browser regression tests.
 - `--landscape` plays The Cloister in landscape orientation.
 
