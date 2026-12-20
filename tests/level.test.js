@@ -104,7 +104,7 @@ test('pulling the slider opens the staircase and the doorway leads straight into
   m.finishWalk()
   m.tick(180)
   assert.equal(m.state.node, 'landing')
-  assert.equal(m.state.cloister, true)
+  assert.equal(m.state.world, 'cloister')
   assert.equal(m.state.ending, 0)
   assert.ok(m.cat.scene.position.distanceTo(new Vector3(...places.landing)) < 1e-6)
 })
@@ -176,7 +176,7 @@ test('the same cat walks back to the summit and can enter the cloister again', (
     assert.equal(m.state.ending, 0)
     assert.equal(m.state.fold, 1)
     assert.equal(m.state.view, 0)
-    assert.equal(m.state.cloister, !returning)
+    assert.equal(m.state.world, returning ? 'ascent' : 'cloister')
     assert.equal(m.state.node, returning ? 'summit' : 'landing')
     assert.ok(pos.distanceTo(new Vector3(...(returning ? places.summit : places.landing))) < 1e-6)
   }

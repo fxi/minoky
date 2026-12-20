@@ -1,10 +1,7 @@
-import { ascentEdges, findPath, clamp, sample, steps, treadDepth, radius } from './level.js'
-import { cloisterEdges } from './cloister.js'
+import { findPath, clamp, sample, steps, treadDepth, radius } from './level.js'
+import { worlds } from './worlds.js'
 
-export const spans = (state) =>
-  state.cloister
-    ? cloisterEdges(state.view, state.mechanism.crank)
-    : ascentEdges(state.view, state.fold === 1)
+export const spans = (state) => worlds[state.world].spans(state)
 
 export function location(target, points) {
   return typeof target === 'string' ? points[target] : sample(target, target.t, points)
@@ -68,8 +65,8 @@ export function pickPath(state, points, project, p, px) {
     const { distance } = projection(p, screen(key), project([x, y + rise, z]))
     test(key, distance * 0.7, Math.max(15, px * 0.94))
   }
-  arch('gate', 2.52)
-  if (!state.cloister && state.fold === 0) {
+  for (const [key, rise] of Object.entries(worlds[state.world].arches)) arch(key, rise)
+  if (state.world === 'ascent' && state.fold === 0) {
     // Project the entire switch face, including the corners of the grate.
     const [x, y, z] = points.left
     const u = project([x + 0.61, y, z]).sub(screen('left'))
@@ -77,9 +74,6 @@ export function pickPath(state, points, project, p, px) {
     const rel = p.clone().sub(screen('left'))
     const area = Math.abs(u.cross(v))
     if (area && Math.abs(rel.cross(v)) <= area && Math.abs(rel.cross(u)) <= area) return 'left'
-  }
-  if (state.cloister) {
-    arch('arch', 2.6)
   }
   for (const edge of spans(state)) {
     if (edge.view !== undefined) continue

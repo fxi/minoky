@@ -23,7 +23,8 @@ function save(key, value) {
 const levels = [
   { id: 'ascent', name: 'The Ascent' },
   { id: 'cloister', name: 'The Cloister' },
-  ...Array(8).fill(null),
+  { id: 'taj', name: 'The Taj Mahal' },
+  ...Array(7).fill(null),
 ]
 const icons = {
   solved: ['Completed', 'm4 12 5 5L20 6'],
@@ -38,7 +39,7 @@ export function createTitle(stage, cat) {
   const base = new T.Vector3(...places.summit).add(new T.Vector3(0.33, 0, -0.04))
   const direction = new T.Vector3(0.57, 0.16, 0.81).normalize()
   const focus = base.clone().add(new T.Vector3(0, 0.53, 0))
-  const still = { node: 'summit', fold: 1, view: 0, preview: true }
+  const still = { world: 'ascent', node: 'summit', fold: 1, view: 0, preview: true }
   pose.yaw = 3.06
   let clock = 0
   return function title(renderer, width, height, dt) {
@@ -84,7 +85,7 @@ export function createMenu(sound, { start, resume, suspend, look }) {
   function show(next, focus) {
     screen = next
     world.dataset.screen = next
-    world.dataset.scene = !isTitle() && current === 'cloister' ? 'cloister' : 'ascent'
+    world.dataset.scene = isTitle() ? 'ascent' : current
     el('title').hidden = !isTitle()
     for (const page of pages) el(page).hidden = next !== page
     el('break').hidden = next !== 'pause'
@@ -213,13 +214,17 @@ export function createMenu(sound, { start, resume, suspend, look }) {
     get title() {
       return isTitle()
     },
-    arrive(inCloister) {
-      current = inCloister ? 'cloister' : 'ascent'
+    // Walking into a level solves every level before it.
+    arrive(id) {
+      current = id
       world.dataset.scene = current
-      if (inCloister) solve('ascent')
+      for (const level of levels) {
+        if (!level || level.id === id) break
+        solve(level.id)
+      }
     },
     finish() {
-      solve('cloister')
+      solve(current)
     },
   }
 }

@@ -141,8 +141,10 @@ export function caster(root, map, { brightness = 1, shade, tile = 3.12 } = {}) {
     return place(new T.BoxGeometry(w, h, d, ...cuts), x, y, z, palette, moving)
   }
   function finish() {
-    root.add(new T.Mesh(mergeGeometries(pieces), material))
+    const mesh = new T.Mesh(mergeGeometries(pieces), material)
+    root.add(mesh)
     pieces.forEach((g) => g.dispose())
+    return mesh
   }
   return { place, block, finish }
 }
@@ -191,6 +193,16 @@ export function drum(R, h, segments = 32) {
   const geo = new T.CylinderGeometry(R, R, h, segments, Math.ceil(h / 3)).translate(0, -h / 2, 0)
   geo.userData.wrap = R
   return geo
+}
+
+// A shell sitting on y = 0. Past a half sphere it bulges out over its base.
+export function dome(R, swell = 0.62) {
+  const sweep = Math.PI * swell
+  return new T.SphereGeometry(R, 40, 22, 0, 2 * Math.PI, 0, sweep).translate(
+    0,
+    -R * Math.cos(sweep),
+    0
+  )
 }
 
 // Annular disc or open tube, optionally split by a slit facing +X.

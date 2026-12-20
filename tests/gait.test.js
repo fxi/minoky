@@ -152,7 +152,7 @@ test('a half turn from a stair stop keeps each planted paw on its own step', () 
     const rest = { ...edge, t: 0.5 }
     const base = places[edge.from]
     for (const next of [edge.from, edge.to]) {
-      const { path, points } = journey({ rest, fold: 1, view: 0 }, next, places)
+      const { path, points } = journey({ world: 'ascent', rest, fold: 1, view: 0 }, next, places)
       const track = makeTrack(path, next === edge.to ? Math.PI : 0, points)
       for (let s = -settle; s <= track.pivot; s += 0.04) {
         const p = track.pose(s)

@@ -4,6 +4,14 @@ export const elevation = Math.atan(0.75 / Math.SQRT2)
 export const turn = Math.PI / 2
 export const angleFor = (index) => Math.PI / 4 - turn * index
 export const viewFor = (index) => ((index % 4) + 4) % 4
+// The rear view looks down more steeply, over whatever stands at the back.
+export const rearTilt = 0.46
+// Unit vector from the scene towards the camera in one of the four views.
+export function sightline(view) {
+  const a = angleFor(view),
+    pitch = elevation + (viewFor(view) === 2 ? rearTilt : 0)
+  return [Math.sin(a) * Math.cos(pitch), Math.sin(pitch), Math.cos(a) * Math.cos(pitch)]
+}
 
 export const places = {
   start: [0, 0, 5.6],
@@ -81,7 +89,9 @@ export function sample(edge, t, points = places) {
   if (edge.stairs) {
     if (edge.base) {
       const base = points[edge.base]
-      const u = clamp((base[2] - p[2] - radius + treadDepth / 2) / flight)
+      // A flight climbs towards -Z unless `toward` says otherwise.
+      const along = (edge.toward ?? -1) * (p[2] - base[2])
+      const u = clamp((along - radius + treadDepth / 2) / flight)
       p[1] = base[1] + u * steps * rise
       return p
     }

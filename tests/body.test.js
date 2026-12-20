@@ -8,6 +8,7 @@ import { dress } from '../src/coat.js'
 import { flatPose, makeTrack } from '../src/gait.js'
 import { createPortal } from '../src/portal.js'
 import { route } from '../src/level.js'
+import { doors } from '../src/worlds.js'
 
 async function model() {
   const file = await readFile(new URL('../public/minoky.glb', import.meta.url))
@@ -109,11 +110,10 @@ test('only a live crossing includes Minoky and her shadows in the portal texture
   scene.add(city, cloister, traveller)
   const portal = createPortal(
     scene,
-    city,
-    cloister,
+    { ascent: city, cloister },
     traveller,
-    () => null,
-    () => null
+    { ascent: () => null, cloister: () => null },
+    doors.slice(0, 1)
   )
   const camera = new PerspectiveCamera()
   const visible = []
@@ -128,6 +128,6 @@ test('only a live crossing includes Minoky and her shadows in the portal texture
   portal.draw(renderer, camera, null, 0.05)
   assert.deepEqual(visible, [true])
   visible.length = 0
-  portal.draw(renderer, camera, { returning: false, travel: -0.5 }, 0.1)
+  portal.draw(renderer, camera, { door: doors[0], returning: false, travel: -0.5 }, 0.1)
   assert.deepEqual(visible, [true, true])
 })

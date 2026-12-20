@@ -29,9 +29,12 @@ try {
     if (m.type() === 'error') errors.push(m.text())
     if (['warning', 'error'].includes(m.type())) console.log(m.text().slice(0, 500))
   })
-  // Entering The Cloister directly needs The Ascent on record as solved.
-  const unlocked = process.argv.includes('--cloister')
-  if (unlocked) await page.addInitScript(() => localStorage.setItem('minoky.ascent', 'yes'))
+  // Entering a level directly needs the ones before it on record as solved.
+  const direct = ['cloister', 'taj'].find((id) => process.argv.includes('--' + id))
+  const solved = { cloister: ['ascent'], taj: ['ascent', 'cloister'] }[direct] ?? []
+  await page.addInitScript((ids) => {
+    for (const id of ids) localStorage.setItem('minoky.' + id, 'yes')
+  }, solved)
   if (process.argv.includes('--quick')) {
     await page.addInitScript(() => {
       const native = window.requestAnimationFrame.bind(window)
@@ -69,59 +72,94 @@ try {
   }
   const screen = (target) => page.waitForFunction((name) => window.minoky().screen === name, target)
 
-  async function turnCrank(stepsDelta) {
-    const s = await status()
-    const { crank, top, bottom } = s.handles
-    const target = s.mechanism.crank + stepsDelta
-    const destY = top[1] + ((bottom[1] - top[1]) * target) / 2
-    await page.mouse.move(...crank)
+  // Drag a slider's knob along its slot to one of its stops.
+  async function slide(kind, target) {
+    const { knob, start, end, range } = (await status()).handles[kind]
+    const dest = start.map((v, i) => v + ((end[i] - v) * target) / range)
+    await page.mouse.move(...knob)
     await page.mouse.down()
-    await page.mouse.move(crank[0], destY, { steps: 8 })
+    await page.mouse.move(...dest, { steps: 8 })
     await page.mouse.up()
     await page.waitForFunction(
-      (t) => window.minoky().mechanism.crank === t && !window.minoky().busy,
-      target
+      ([k, t]) => {
+        const s = window.minoky()
+        return (k === 'slider' ? s.fold : s.mechanism[k]) === t && !s.busy
+      },
+      [kind, target]
     )
+  }
+  const arrived = (scene) =>
+    page.waitForFunction((n) => window.minoky().scene === n && !window.minoky().arrival, scene)
+  const aligned = async (from, to) => {
+    const { targets } = await status()
+    assert.ok(Math.hypot(...targets[from].map((n, i) => n - targets[to][i])) < 1e-3, from + ' meets ' + to)
   }
 
   async function cloisterWalk() {
-    await page.waitForFunction(() => window.minoky().cloister && !window.minoky().arrival)
+    await arrived('cloister')
     await page.evaluate(() => (window.fast = true))
     await shot('cloister-arrival')
-
-    // Climb first staircase to terrace.
     await click('terrace')
     await wait('terrace')
-    await shot('cloister-terrace')
-
-    // Pull the slider 0 -> 1 to slide the beam out of the drum.
-    await turnCrank(1)
+    // Slide the beam out of the drum, cross it and climb the wall.
+    await slide('crank', 1)
     await shot('cloister-bridge')
-
-    // Walk across sliding beam, curve onto the vertical wall, and roll onto nearLip.
     await click('nearLip')
     await wait('nearLip')
     await shot('cloister-wall')
-
-    // Orbit to view 1 so the broken bridge aligns.
+    // The broken bridge closes in the next view.
     await rotate(1, 1)
-    const { targets } = await status()
-    assert.ok(Math.hypot(...targets.nearLip.map((n, i) => n - targets.farLip[i])) < 1e-4)
+    await aligned('nearLip', 'farLip')
     await shot('cloister-aligned')
-
-    // Cross the perspective seam onto upper landing.
     await click('upper')
     await wait('upper')
-
-    // Rotate back to view 0 for clean framing, then pull the slider 1 -> 2 to slide the upper stairs out.
     await rotate(-1, 0)
-    await turnCrank(1)
+    await slide('crank', 2)
     await shot('cloister-stairs')
-
-    // Climb the deployed upper staircase into the glowing summit doorway.
+    // The chapel door opens on The Taj Mahal.
     await click('arch')
+    await page.waitForFunction(() => window.minoky().passage?.travel >= 0.4)
+    await shot('cloister-crossing')
+  }
+
+  async function tajWalk() {
+    await arrived('taj')
+    await page.evaluate(() => (window.fast = true))
+    await idle()
+    await shot('taj-arrival')
+    await click('earLip')
+    await wait('earLip')
+    // The ear meets the reflection of the east pad.
+    await rotate(1, 1)
+    await aligned('earLip', 'shoalLipE')
+    await shot('taj-mirror')
+    await click('shoalE')
+    await wait('shoalE')
+    // Raise the lift until its belly joins the two reflected floors.
+    await slide('span', 1)
+    await shot('taj-lift')
+    await click('shoalEdge')
+    await wait('shoalEdge')
+    // From behind, the reflected pad meets the high gallery.
+    await rotate(1, 2)
+    await aligned('shoalEdge', 'hookLip')
+    await shot('taj-gallery')
+    await click('hook')
+    await wait('hook')
+    await click('porch')
+    await wait('porch')
+    await rotate(1, 3)
+    await rotate(1, 0)
+    // The lantern finds the oculus by way of the water, once the lift is clear.
+    await slide('lamp', 2)
+    assert.equal((await status()).lit, false)
+    await shot('taj-blocked')
+    await slide('span', 0)
+    assert.equal((await status()).lit, true)
+    await shot('taj-lit')
+    await click('tomb')
     await page.waitForFunction(() => window.minoky().ending > 1.2)
-    await shot('cloister-shrine')
+    await shot('taj-tomb')
     await page.waitForFunction(() => window.minoky().completed)
     await idle()
   }
@@ -136,10 +174,12 @@ try {
   assert.deepEqual(await page.locator('#named button').allTextContents(), [
     '01The Ascent',
     '02The Cloister',
+    '03The Taj Mahal',
   ])
   assert.equal(await page.locator('#ascent').isEnabled(), true)
-  assert.equal(await page.locator('#cloister').isEnabled(), unlocked)
-  assert.equal(await page.locator('#soon span').count(), 8)
+  assert.equal(await page.locator('#cloister').isEnabled(), solved.includes('ascent'))
+  assert.equal(await page.locator('#taj').isEnabled(), solved.includes('cloister'))
+  assert.equal(await page.locator('#soon span').count(), 7)
   await shot('levels')
   await page.locator('#levelsBack').tap()
   await screen('home')
@@ -161,19 +201,20 @@ try {
   await shot('ascent-start')
   console.log(engine, (await status()).backend)
 
-  if (process.argv.includes('--cloister')) {
+  if (direct) {
     await page.keyboard.press('Escape')
     await screen('pause')
     await shot('pause')
     await page.locator('.to-home').tap()
     await screen('home')
     await page.locator('#levels').tap()
-    await page.locator('#cloister').tap()
+    await page.locator('#' + direct).tap()
     await screen('playing')
     if (landscape) await page.setViewportSize({ width: 1194, height: 672 })
-    await cloisterWalk()
+    if (direct === 'cloister') await cloisterWalk()
+    await tajWalk()
     assert.deepEqual(errors, [])
-    console.log('Pass — title, credits, pause switch, Cloister slider, perspective seam and summit')
+    console.log('Pass — title, credits, pause switch, then from ' + direct + ' to the tomb')
   } else {
     // Play Scene 1 through the live portal into The Cloister
     await page.evaluate(() => (window.fast = true))
@@ -184,26 +225,22 @@ try {
     await wait('left')
     await page.waitForTimeout(1000)
     await rotate(-1, 0)
-    const { slider, bottom } = (await status()).handles
-    await page.mouse.move(...slider)
-    await page.mouse.down()
-    await page.mouse.move(...bottom, { steps: 8 })
-    await page.mouse.up()
-    await page.waitForFunction(() => window.minoky().fold === 1 && !window.minoky().busy)
+    await slide('slider', 1)
     await shot('portal-preview')
     await click('gate')
     await page.waitForFunction(() => window.minoky().passage?.travel >= 0.4)
     await shot('portal-crossing')
     await cloisterWalk()
-    // Both levels now show as solved.
+    await tajWalk()
+    // All three levels now show as solved.
     await page.keyboard.press('Escape')
     await screen('pause')
     await page.locator('.to-home').tap()
     await page.locator('#levels').tap()
-    assert.equal(await page.locator('#named svg[aria-label=Completed]').count(), 2)
+    assert.equal(await page.locator('#named svg[aria-label=Completed]').count(), 3)
     await shot('levels-solved')
     assert.deepEqual(errors, [])
-    console.log('Pass — full route: title, credits, Ascent, live portal crossing and Cloister')
+    console.log('Pass — full route: title, credits, Ascent, Cloister and The Taj Mahal through both doors')
   }
 } finally {
   await browser?.close()

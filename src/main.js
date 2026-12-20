@@ -5,15 +5,21 @@ import { createStage } from './stage.js'
 import { createCat } from './cat.js'
 import { createSound } from './sound.js'
 import { createMotion } from './motion.js'
-import { pickPath } from './navigation.js'
+import { pickPath, location as whereabouts } from './navigation.js'
+import { endingDuration } from './cloister.js'
+import { worlds } from './worlds.js'
+import { lightPath } from './taj.js'
 import {
-  cloisterPoints,
-  cloisterAngle,
-  cloisterPitch,
-  endingDuration,
-  sliderPosition,
-} from './cloister.js'
-import { places, angleFor, elevation, viewFor, turn, smooth, clamp, gripPosition } from './level.js'
+  places,
+  angleFor,
+  elevation,
+  rearTilt,
+  viewFor,
+  turn,
+  smooth,
+  clamp,
+  gripPosition,
+} from './level.js'
 
 const el = (id) => document.getElementById(id)
 const canvas = el('game')
@@ -51,26 +57,12 @@ async function play() {
   const mist = el('mist'),
     motes = el('motes')
 
-  const cloisterTargets = [
-    'landing',
-    'terrace',
-    'drum',
-    'wallBase',
-    'wallTop',
-    'nearLip',
-    'farLip',
-    'upper',
-    'shrine',
-    'arch',
-  ].map((key) => new T.Vector3(...cloisterPoints[key]))
-  cloisterTargets.push(new T.Vector3(...cloisterPoints.arch).add(new T.Vector3(0, 4.4, 0)))
-
-  const targets = ['start', 'left', 'right', 'gate', 'summit', 'near', 'far'].map(
-    (key) => new T.Vector3(...places[key])
+  const framing = Object.fromEntries(
+    Object.entries(worlds).map(([key, world]) => [key, world.frame.map((p) => new T.Vector3(...p))])
   )
-  targets.push(new T.Vector3(...places.gate).add(new T.Vector3(1.56, 3.8, 0)))
+  const gripTop = new T.Vector3(...places.gate).add(new T.Vector3(1.56, 3.8, 0))
   const upperTargets = ['left', 'far', 'summit', 'gate'].map((key) => new T.Vector3(...places[key]))
-  upperTargets.push(targets.at(-1), new T.Vector3(...gripPosition(1)))
+  upperTargets.push(gripTop, new T.Vector3(...gripPosition(1)))
   const screenX = new T.Vector3(),
     screenY = new T.Vector3(),
     eye = new T.Vector3()
@@ -87,7 +79,7 @@ async function play() {
 
   function frame(yaw) {
     const rear = smooth(Math.max(0, Math.cos(angle - angleFor(2))))
-    const basePitch = (state.cloister ? cloisterPitch : elevation) + 0.46 * rear
+    const basePitch = elevation + rearTilt * rear
     const {
       approach,
       lift,
@@ -100,7 +92,7 @@ async function play() {
     eye.set(Math.sin(a) * Math.cos(pitch), Math.sin(pitch), Math.cos(a) * Math.cos(pitch))
     screenX.set(Math.cos(a), 0, -Math.sin(a))
     screenY.crossVectors(eye, screenX)
-    const bounds = state.cloister ? cloisterTargets : targets
+    const bounds = framing[state.world]
     const xs = bounds.map((p) => p.dot(screenX)),
       ys = bounds.map((p) => p.dot(screenY))
     let left = Math.min(...xs) - 2.04,
@@ -161,7 +153,7 @@ async function play() {
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     stage.animate(time, state, cat, motion.pose)
-    cat.visibility(state.cloister ? stage.cloister : stage.city, eye, camera, approach > 0.45)
+    cat.visibility(stage.groups[state.world], eye, camera, approach > 0.45)
     mist.style.opacity = motes.style.opacity = 1 - approach
     notice(approach)
   }
@@ -202,48 +194,44 @@ async function play() {
     return new T.Vector2(((1 + v.x) * width) / 2, ((1 - v.y) * height) / 2)
   }
 
-  // Derive both linear slider strokes from the actual camera.
+  // Derive every slider stroke from the actual camera.
   function handles() {
-    if (!state.cloister)
-      return {
-        slider: project(gripPosition(state.fold)),
-        top: project(gripPosition(0)),
-        bottom: project(gripPosition(1)),
-      }
-    return {
-      crank: project(sliderPosition(state.mechanism.crank)),
-      top: project(sliderPosition(0)),
-      bottom: project(sliderPosition(2)),
-    }
+    return worlds[state.world].controls.map((control) => ({
+      control,
+      knob: project(control.at(control.value(state))),
+      start: project(control.at(0)),
+      end: project(control.at(control.range)),
+    }))
   }
 
   function objectAt(x, y) {
     const p = new T.Vector2(x, y)
-    const h = handles()
-    if (!state.cloister) {
-      return (state.view === 0 || state.view === 1) &&
-        h.slider.distanceTo(p) < Math.max(16, px * 0.48)
-        ? 'slider'
-        : null
-    }
-    return (state.view === 0 || state.view === 1) &&
-      h.crank.distanceTo(p) < Math.max(20, px * 0.56)
-      ? 'crank'
-      : null
+    return (
+      handles().find(
+        ({ control, knob }) =>
+          (!control.views || control.views.includes(state.view)) &&
+          knob.distanceTo(p) < Math.max(control.reach[0], px * control.reach[1])
+      ) ?? null
+    )
   }
 
-  function controlGesture(kind, x, y) {
-    const h = handles()
-    const stroke = h.bottom.y - h.top.y
-    const range = kind === 'crank' ? 2 : 1
-    return (u, v) => ((v - y) / stroke) * range
+  // Measure the drag along the slot as it appears on screen.
+  function controlGesture({ control, start, end }, x, y) {
+    const stroke = end.sub(start)
+    const scale = control.range / stroke.lengthSq()
+    return (u, v) => ((u - x) * stroke.x + (v - y) * stroke.y) * scale
   }
 
   function tap(x, y) {
     if (state.ending) return
     const p = new T.Vector2(x, y)
-    if (!motion.walking && onCat(p)) return cat.pet(bearing(p).angle)
-    motion.tap(pickPath(state, motion.points, project, p, px))
+    const target = pickPath(state, motion.points, project, p, px)
+    // A tap on Minoky is a pat, unless it names a place a stride away.
+    const apart = target
+      ? project(whereabouts(target, motion.points)).distanceTo(project(cat.scene.position.toArray()))
+      : 0
+    if (!motion.walking && onCat(p) && apart < 0.6 * px) return cat.pet(bearing(p).angle)
+    motion.tap(target)
   }
 
   function settle(index) {
@@ -283,8 +271,8 @@ async function play() {
     if (pointers.size === 1) {
       const element = objectAt(x, y)
       gesture = { x, y, angle, element }
-      if (element === 'slider' || element === 'crank') {
-        if (motion.engage(element)) gesture.control = controlGesture(element, x, y)
+      if (element) {
+        if (motion.engage(element.control.kind)) gesture.control = controlGesture(element, x, y)
         return
       }
       pauseTimer = setTimeout(() => {
@@ -310,7 +298,7 @@ async function play() {
       return
     }
     if (Math.hypot(x - gesture.x, y - gesture.y) > 7) gesture.drag = true
-    if (gesture.drag && !blocked(true) && !['crank', 'slider'].includes(gesture.element))
+    if (gesture.drag && !blocked(true) && !gesture.element)
       angle =
         gesture.angle - turn * clamp((x - gesture.x) / Math.min(width * 0.46, 310), -1.45, 1.45)
   })
@@ -321,7 +309,7 @@ async function play() {
     if (gesture.control) {
       if (e.type === 'pointerup') motion.drag(gesture.control(e.clientX, e.clientY))
       motion.release(e.type !== 'pointerup')
-    } else if (!['crank', 'slider'].includes(gesture.element)) {
+    } else if (!gesture.element) {
       if (gesture.drag && !blocked(true) && !gesture.pinch)
         settle(Math.round((angleFor(0) - angle) / turn))
       else if (!gesture.drag && !gesture.pinch && e.type === 'pointerup' && !blocked())
@@ -373,8 +361,9 @@ async function play() {
       motion = createMotion(cat, stage, sound, id)
       cat.reset()
       state = motion.state
-      if (state.cloister) sound.chord([261.63, 392, 523.25])
-      else sound.chord([110, 164.81, 329.63])
+      sound.chord(
+        { cloister: [261.63, 392, 523.25], taj: [293.66, 440, 554.37] }[id] ?? [110, 164.81, 329.63]
+      )
     },
     suspend() {
       savedPosition.copy(cat.scene.position)
@@ -430,7 +419,7 @@ async function play() {
       }
     }
     time += dt
-    sound.ambience(stage.portal.inside, time)
+    sound.ambience(stage.portal.world, time)
     if (snap) {
       const t = clamp((time - snap.start) / 0.32)
       angle = T.MathUtils.lerp(snap.from, angleFor(snap.index), smooth(t))
@@ -441,36 +430,44 @@ async function play() {
         snap = null
       }
     }
-    const before = state.cloister
-    const yaw = state.cloister ? angle - angleFor(0) + cloisterAngle(0) : angle
+    const before = state.world
+    const yaw = angle
     const completed = state.completed
     motion.update(dt, time, yaw)
     if (!completed && state.completed) menu.finish()
-    if (before !== state.cloister) {
+    if (before !== state.world) {
       angle = angleFor(0)
       zoom = 1
-      menu.arrive(state.cloister)
+      menu.arrive(state.world)
     }
     if (!gesture && !motion.busy) {
-      const onPlate = !state.cloister && state.node === 'left' && !motion.walking && !state.passage
+      const onPlate =
+        state.world === 'ascent' && state.node === 'left' && !motion.walking && !state.passage
       railFocus = clamp(railFocus + ((onPlate ? 1 : -1) * dt) / 0.91)
     }
     frame(yaw)
-    stage.portal.draw(renderer, camera, state.passage, time, false, state.cloister)
+    stage.portal.draw(renderer, camera, state.passage, time, false, state.world)
   }
 
   if (import.meta.env.DEV && location.search.includes('test')) {
     window.minoky = () => ({
       ...state,
       screen: menu.screen,
+      scene: state.world,
       time,
-      inside: stage.portal.inside,
+      inside: stage.portal.world,
       arrival: !!state.passage,
       world: cat.scene.position.toArray(),
       camera: camera.position.toArray(),
       moving: motion.walking,
       busy: motion.busy,
-      handles: Object.fromEntries(Object.entries(handles()).map(([k, p]) => [k, p.toArray()])),
+      handles: Object.fromEntries(
+        handles().map(({ control, knob, start, end }) => [
+          control.kind,
+          { knob: knob.toArray(), start: start.toArray(), end: end.toArray(), range: control.range },
+        ])
+      ),
+      lit: state.world === 'taj' && lightPath(state.mechanism).lit,
       snapping: !!snap,
       zoom,
       pixelRatio: renderer.getPixelRatio(),

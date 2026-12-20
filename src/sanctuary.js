@@ -411,22 +411,8 @@ export function buildSanctuary(root) {
     s.closePath()
     place(section(s, 3.9, 18), ax, 0, 0, beton)
   }
-  // The door itself: white-gold at the sill, amber under the arch.
-  {
-    const door = new T.PlaneGeometry(1.7, 2.5, 1, 8)
-    const { position } = door.attributes
-    const low = new T.Color('#fff4cf'),
-      high = new T.Color('#ffb551')
-    const colors = []
-    for (let i = 0; i < position.count; i++) {
-      const c = low.clone().lerp(high, smooth(clamp(position.getY(i) / 2.5 + 0.5)))
-      colors.push(c.r, c.g, c.b)
-    }
-    door.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-    const mesh = new T.Mesh(door, new T.MeshBasicMaterial({ vertexColors: true }))
-    mesh.position.set(ax, ay + 1.25, az - 0.28)
-    root.add(mesh)
-  }
+  // The door itself is the portal to The Taj Mahal. Its dawn light spills
+  // on to the chapel floor.
   const shrineHalo = halo(root, [ax, ay + 1.4, az + 0.2], 4.4, 0xffc96b, 0.48)
   shrineHalo.material.depthTest = true
   const floorSpill = flat(glowMap, 3.6, 0.45, 0xffd584)

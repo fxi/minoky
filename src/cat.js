@@ -51,5 +51,5 @@ export async function createCat(mood) {
       hidden = behind
     }
   }
-  return { scene, ...body, visibility }
+  return { scene, parts, ...body, visibility }
 }

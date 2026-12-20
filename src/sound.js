@@ -4,7 +4,13 @@ export function createSound() {
     master,
     muted = false,
     purring = 0,
-    cloister = false
+    world = 'ascent'
+  // Each world transposes the drone and has its own sparse bells.
+  const moods = {
+    ascent: { level: 0.011, pitch: 1 },
+    cloister: { level: 0.007, pitch: 1.189, bells: [523.25, 587.33, 659.25, 783.99] },
+    taj: { level: 0.006, pitch: 1.335, bells: [587.33, 739.99, 880, 987.77, 1108.73] },
+  }
   const drones = []
   function start() {
     if (!window.AudioContext || muted) return
@@ -47,22 +53,21 @@ export function createSound() {
   return {
     start,
     note,
-    ambience(inCloister, time) {
+    ambience(next, time) {
       if (!context) return
-      if (cloister !== inCloister) {
-        cloister = inCloister
+      const { level, pitch, bells } = moods[next] ?? moods.ascent
+      if (world !== next) {
+        world = next
         const now = context.currentTime
         for (const d of drones) {
           d.gain.cancelScheduledValues(now)
-          d.gain.setTargetAtTime(cloister ? 0.007 : 0.011, now, 0.8)
-          d.osc.frequency.setTargetAtTime(cloister ? d.base * 1.189 : d.base, now, 1.2)
+          d.gain.setTargetAtTime(level, now, 0.8)
+          d.osc.frequency.setTargetAtTime(d.base * pitch, now, 1.2)
         }
         nextChime = time + 2.4
       }
-      if (cloister && time >= nextChime) {
-        const notes = [523.25, 587.33, 659.25, 783.99]
-        const f = notes[Math.floor(Math.random() * notes.length)]
-        note(f, 3.2, 0.012)
+      if (bells && time >= nextChime) {
+        note(bells[Math.floor(Math.random() * bells.length)], 3.2, 0.012)
         nextChime = time + 9 + Math.random() * 9
       }
     },

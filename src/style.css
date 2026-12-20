@@ -44,6 +44,15 @@ canvas {
   background: #dcebff;
   box-shadow: 0 0 6px #9ec3ff;
 }
+/* Dawn over the water: a pale veil at the edges instead of a dark one. */
+#world[data-scene='taj'] #mist {
+  background: linear-gradient(#fff3e055, transparent 22%, transparent 74%, #a9b4e044 92%, #8f9bd680 104%),
+    radial-gradient(ellipse at 50% 46%, transparent 58%, #fbe6dc66);
+}
+#world[data-scene='taj'] #motes i {
+  background: #fffaf0;
+  box-shadow: 0 0 6px #ffd9a8;
+}
 #motes i {
   position: absolute;
   width: 2px;
@@ -290,6 +299,16 @@ h1 svg {
 #world[data-scene='cloister'] #break button::before {
   background: #c7e0ff;
   box-shadow: 0 0 9px 1px #7bb4ffaa;
+}
+#world[data-scene='taj'] #break {
+  background: #4a3d6ecc;
+}
+#world[data-scene='taj'] #break h2 {
+  color: #f9cfc4;
+}
+#world[data-scene='taj'] #break button::before {
+  background: #ffe9b8;
+  box-shadow: 0 0 9px 1px #ffc76baa;
 }
 #world[data-screen='loading'] #title {
   align-items: center;

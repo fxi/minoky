@@ -73,7 +73,9 @@ export function makeTrack(path, facing, points = places) {
   if (first?.edge.base) {
     const z = points[first.edge.from][2]
     const bottom = points[first.edge.base][2]
-    origin -= first.dz < 0 ? bottom - z : z - (bottom - 2 * radius - steps * treadDepth)
+    const toward = first.edge.toward ?? -1
+    const top = bottom + toward * (2 * radius + steps * treadDepth)
+    origin -= first.dz * toward > 0 ? toward * (z - bottom) : toward * (top - z)
   }
   // On a continuous two-flight walk, spread the fractional stride left
   // over from the first flight across the bridge, preserving both beats.
@@ -100,6 +102,8 @@ export function makeTrack(path, facing, points = places) {
           next = segments[i]
         if (Math.abs(s - next.start) >= corner || Math.abs(wrap(next.yaw - prev.yaw)) < 0.01)
           continue
+        // A fillet or a wall already leaves its neighbour along a tangent.
+        if (prev.edge.arc || next.edge.arc || prev.vertical || next.vertical) continue
         const bend = Math.min(corner, prev.end - prev.start, next.end - next.start)
         if (Math.abs(s - next.start) >= bend) continue
         const u = (s - next.start + bend) / (2 * bend)
@@ -139,15 +143,15 @@ export function makeTrack(path, facing, points = places) {
         : points[edge.from][1] < points[edge.to][1]
         ? points[edge.from]
         : points[edge.to]
-      const lip = base[2] - offset[2] - radius
-      const index = Math.floor((lip - p.z) / treadDepth)
-      if (index >= 0 && index < steps) {
-        p.z = lip - (index + 0.5) * treadDepth
-      } else if (index < 0) {
-        p.z = Math.max(p.z, lip + treadDepth / 2)
-      } else {
-        p.z = Math.min(p.z, lip - steps * treadDepth - 0.1)
-      }
+      // Distance past the first riser, measured in the direction of the climb.
+      const toward = edge.toward ?? -1
+      const lip = base[2] - offset[2] + toward * radius
+      let run = toward * (p.z - lip)
+      const index = Math.floor(run / treadDepth)
+      if (index >= 0 && index < steps) run = (index + 0.5) * treadDepth
+      else if (index < 0) run = Math.min(run, -treadDepth / 2)
+      else run = Math.max(run, steps * treadDepth + 0.1)
+      p.z = lip + toward * run
       p.y = base[1] - offset[1] + clamp(index + 1, 0, steps) * rise
     }
     return p

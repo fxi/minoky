@@ -9,6 +9,7 @@ import {
   canTurnCrank,
 } from '../src/cloister.js'
 import { createMotion } from '../src/motion.js'
+import { tajPoints } from '../src/taj.js'
 
 test('the broken bridge aligns only at the intended camera angle', () => {
   for (let i = -8; i <= 8; i++) {
@@ -85,7 +86,7 @@ function setup() {
 
 test('full Corbusier x Escher walkthrough with relative gravity and slider interlocks', () => {
   const m = setup()
-  assert.equal(m.state.cloister, true)
+  assert.equal(m.state.world, 'cloister')
   assert.equal(m.state.node, 'landing')
   assert.equal(m.state.mechanism.crank, 0)
 
@@ -143,13 +144,22 @@ test('full Corbusier x Escher walkthrough with relative gravity and slider inter
   m.tick(20)
   assert.equal(m.state.mechanism.crank, 2)
 
-  // Climb the deployed upper staircase into the warm golden Ronchamp portal.
+  // Climb the deployed upper staircase and walk through the chapel door
+  // on to the quay of The Taj Mahal.
   assert.equal(m.tap('arch'), true)
+  assert.equal(m.state.passage.returning, false)
   m.finishWalk()
-  assert.equal(m.state.node, 'arch')
-  assert.ok(m.state.ending > 0)
-
-  m.tick(260)
-  assert.equal(m.state.completed, true)
+  assert.equal(m.state.world, 'taj')
+  assert.equal(m.state.node, 'quay')
+  assert.ok(m.cat.scene.position.distanceTo(new Vector3(...tajPoints.quay)) < 1e-6)
+  m.tick(180)
+  assert.equal(m.state.passage, null)
   assert.equal(m.state.ending, 0)
+
+  // The same doorway leads back to the chapel.
+  assert.equal(m.tap('gate'), true)
+  assert.equal(m.state.passage.returning, true)
+  m.finishWalk()
+  assert.equal(m.state.world, 'cloister')
+  assert.equal(m.state.node, 'shrine')
 })

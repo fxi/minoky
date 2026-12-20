@@ -5,16 +5,21 @@ import { buildComplex } from './complex.js'
 import { buildShafts } from './shafts.js'
 import { buildSanctuary } from './sanctuary.js'
 import { buildAqueducts } from './aqueducts.js'
+import { buildMausoleum } from './mausoleum.js'
+import { buildLagoon } from './lagoon.js'
 import { createPortal } from './portal.js'
+import { doors } from './worlds.js'
+import { origin } from './taj.js'
 
 export async function createStage() {
   const scene = new T.Scene(),
     city = new T.Group(),
     cloister = new T.Group(),
+    taj = new T.Group(),
     traveller = new T.Group()
   const sun = new T.DirectionalLight(0xe4eeff, 1.9)
   sun.position.set(3, 5, -2)
-  scene.add(city, cloister, traveller, sun, new T.HemisphereLight(0xedf4ff, 0x2d3f66, 1.65))
+  scene.add(city, cloister, taj, traveller, sun, new T.HemisphereLight(0xedf4ff, 0x2d3f66, 1.65))
   const loader = new T.TextureLoader()
   const [concrete, oxide] = await Promise.all(
     ['charbon', 'oxyde'].map(async (name) => {
@@ -27,15 +32,20 @@ export async function createStage() {
   )
   const mechanism = buildComplex(city, concrete, oxide)
   const sanctuary = buildSanctuary(cloister)
+  const mausoleum = buildMausoleum(taj, sanctuary.stoneTex)
+  const groups = { ascent: city, cloister, taj }
   const portal = createPortal(
     scene,
-    city,
-    cloister,
+    groups,
     traveller,
-    buildShafts(concrete),
-    buildAqueducts(sanctuary.stoneTex)
+    {
+      ascent: buildShafts(concrete),
+      cloister: buildAqueducts(sanctuary.stoneTex),
+      taj: buildLagoon(sanctuary.stoneTex),
+    },
+    doors
   )
-  cloister.visible = false
+  cloister.visible = taj.visible = false
 
   const shadow = flat(glowMap, 1.46, 0.85, 0x0b1224)
   shadow.scale.x = 0.62
@@ -52,13 +62,51 @@ export async function createStage() {
     traveller.add(pad)
     return pad
   })
+  // Shadows are midnight blue on the dark concrete and plum on the pastel.
+  const shades = [shadow, cast, ...contacts].map(({ material }) => ({
+    material,
+    night: material.color.clone(),
+    dawn: new T.Color(0x4a3a68),
+  }))
+  // Over the water Minoky has a twin: every part of her drawn again,
+  // mirrored in the surface. When she walks in the reflection, the twin
+  // hangs under the real slabs.
+  const echo = new T.Group()
+  echo.visible = false
+  traveller.add(echo)
+  const mirror = new T.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * origin[1], 0)
+  const [tajDoor] = doors.filter((door) => door.back === 'taj')
+  let twins
+  function reflect(cat, parts, state) {
+    twins ??= parts.map(([part, material]) => {
+      const twin = new T.Mesh(part.geometry, material)
+      twin.matrixAutoUpdate = false
+      echo.add(twin)
+      return { part, twin }
+    })
+    const crossing = state.passage?.door === tajDoor
+    echo.visible = (state.world === 'taj' || crossing) && cat.position.z < tajDoor.z
+    if (!echo.visible) return
+    cat.updateWorldMatrix(true, true)
+    for (const { part, twin } of twins) {
+      twin.visible = part.visible
+      twin.matrix.multiplyMatrices(mirror, part.matrixWorld)
+    }
+  }
   const shadowUp = new T.Vector3()
   const flatAlign = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2)
 
-  function animate(time, state, { scene: cat, paws }, pose) {
+  const light = (world) => Number(world !== 'ascent')
+  function animate(time, state, { scene: cat, paws, parts }, pose) {
     mechanism(time, state)
-    if (!state.preview) sanctuary.update(time, state)
-    if (state.cloister) cloister.updateMatrixWorld()
+    if (!state.preview) {
+      sanctuary.update(time, state)
+      mausoleum.update(time, state)
+    }
+    if (state.world !== 'ascent') groups[state.world].updateMatrixWorld()
+    if (parts) reflect(cat, parts, state)
+    for (const { material, night, dawn } of shades)
+      material.color.copy(state.world === 'taj' ? dawn : night)
     shadowUp.set(0, 1, 0).applyQuaternion(cat.quaternion)
     shadow.position.copy(cat.position).addScaledVector(shadowUp, 0.029)
     shadow.quaternion.copy(cat.quaternion).multiply(flatAlign)
@@ -66,9 +114,16 @@ export async function createStage() {
     const heights = pose.feet.map((foot) => foot.y)
     const level = 1 - smooth(clamp((Math.max(...heights) - Math.min(...heights) - 0.08) / 0.1))
     shadow.material.opacity = 0.66 * level * (1 - clamp(Math.abs(pose.pitch) * 2))
-    const moonlight = state.passage
-      ? smooth(clamp((state.passage.travel * (state.passage.returning ? -1 : 1) + 1) / 2))
-      : Number(!!state.cloister)
+    // The cast shadow belongs to the two worlds with a sky.
+    const { passage } = state
+    const through = passage && smooth(clamp((passage.travel + 1) / 2))
+    const moonlight = passage
+      ? T.MathUtils.lerp(
+          light(passage.returning ? passage.door.back : passage.door.front),
+          light(passage.returning ? passage.door.front : passage.door.back),
+          through
+        )
+      : light(state.world)
     cast.material.opacity = 0.44 * moonlight * level * clamp(shadowUp.y)
     cast.position.copy(cat.position)
     cast.position.x -= 0.18
@@ -84,5 +139,5 @@ export async function createStage() {
       pad.material.opacity = 0.78 * clamp(1 - 12 * lift)
     }
   }
-  return { scene, city, cloister, traveller, portal, animate }
+  return { scene, city, cloister, taj, groups, traveller, portal, animate }
 }
