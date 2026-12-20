@@ -110,6 +110,10 @@ The full route has run on macOS with Chromium using WebGL 2 and WebKit using Web
 - Time first attempts at The Taj Mahal. The target is three to four minutes. Check whether players read the reflection as walkable, find the rear-view seam and connect the lift with the blocked ray. At phone size Minoky is small in this level: check that the seams remain readable without zooming.
 - Time first attempts at The Cloister. Check whether players discover the ball, read the slots in the wall as a staircase and expect Minoky to walk up the wall.
 
+## License
+
+The source code is under the [MIT License](./LICENSE). The game content, meaning Minoky herself, the levels, the art, the textures, the text and the sound, is under [CC BY-NC-SA 4.0](./LICENSE-CONTENT.md): share and adapt it with credit, not commercially, under the same license.
+
 ## Optional design reviews
 
 Put one or both questions in `.test-results/review.json` in the project root. This file is ignored by Git. Replace the contents before each review.
