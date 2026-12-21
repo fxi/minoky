@@ -162,6 +162,7 @@ function buildFaces(cage) {
       lights.push({ lamp, name })
     })
     const pane = put(cage, new T.PlaneGeometry(die.opening, die.opening), new T.MeshBasicNodeMaterial(), 0, 0, half - inset)
+    pane.material.userData.skipOcclusion = true
     pane.applyMatrix4(frame)
     pane.visible = false
     return { pane, world, axis: stage.normal.findIndex(Boolean) }

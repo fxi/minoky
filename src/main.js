@@ -183,7 +183,7 @@ async function play() {
       ? coatDepth(catPos, eye, motion.pose.up, state.mechanism) : 0
     stage.animate(time, state, cat, motion.pose, camera, bias)
     if (bias) catPos.addScaledVector(eye, bias)
-    cat.visibility(stage.groups[state.world], eye, camera, state.world === 'winter' || approach > 0.45)
+    cat.visibility(camera)
     mist.style.opacity = motes.style.opacity = 1 - approach
     notice(approach)
     return bias

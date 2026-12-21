@@ -59,7 +59,7 @@ export function createTitle(stage, cat) {
     camera.updateMatrixWorld()
     clock += dt
     cat.scene.position.copy(base)
-    cat.visibility(stage.city, direction, camera, true)
+    cat.visibility(camera)
     cat.update(dt, clock, pose, 0.61)
     stage.animate(clock, still, cat, pose)
     stage.portal.draw(renderer, camera, null, clock, true)

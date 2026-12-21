@@ -301,6 +301,7 @@ export function buildMausoleum(root, tex) {
 
   // 11. The ray: two legs, a spark where it lands, a glint where it turns.
   const rayMat = new T.MeshBasicMaterial({ color: gold })
+  rayMat.userData.skipOcclusion = true
   const glowMat = new T.MeshBasicMaterial({
     color: 0xffc94d,
     transparent: true,

@@ -1,3 +1,4 @@
+import { createOcclusion } from './occlusion.js'
 import * as T from 'three/webgpu'
 import { materialOpacity, positionWorld, smoothstep } from 'three/tsl'
 import { smooth, clamp } from './level.js'
@@ -12,7 +13,7 @@ import { buildCube, buildStage, buildVoid, stageSky } from './rubik.js'
 import { inner } from './cube.js'
 import { lakeHeight, reflectionOpacity } from './winter.js'
 import { createPortal } from './portal.js'
-import { doors } from './worlds.js'
+import { worlds, doors } from './worlds.js'
 import { origin } from './taj.js'
 
 export async function createStage() {
@@ -66,6 +67,12 @@ export async function createStage() {
   )
   cloister.visible = taj.visible = cube.visible = false
 
+  // Winter builds its window together with the mirrored palace.
+  const windows = {}
+  for (const [world, group] of Object.entries(groups)) {
+    if (world !== 'winter') windows[world] = createOcclusion(group)
+  }
+  let previous
   const shadow = flat(glowMap, 1.46, 0.85, 0x0b1224)
   shadow.scale.x = 0.62
   shadow.renderOrder = 2
@@ -148,7 +155,15 @@ export async function createStage() {
       frame.update(time, state)
       if (state.mechanism) for (const set of sets) set.update(state, cat, camera, time, bias)
     }
-    if (state.world !== 'ascent') groups[state.world].updateMatrixWorld()
+    // A long walk to the door can still traverse a hidden landing.
+    // Retire the window when the lens switches to the passage dolly.
+    const reveal = !state.preview && !state.passage?.crossed && camera?.isOrthographicCamera && windows[state.world]
+    if (previous && previous !== reveal) previous(null)
+    previous = reveal
+    if (reveal) {
+      const local = worlds[state.world].controls.find((control) => control.station && control.shown(state))
+      reveal(camera, cat, time, local && local.at(local.value(state)))
+    } else if (!state.preview && !camera?.isOrthographicCamera) groups[state.world].updateMatrixWorld()
     if (parts) reflect(cat, parts, state)
     for (const { material, night, dawn, noon } of shades)
       material.color.copy(state.world === 'taj' ? dawn : state.world in skies || state.world === 'cube' ? noon : night)
