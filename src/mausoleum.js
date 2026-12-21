@@ -270,7 +270,9 @@ export function buildMausoleum(root, tex) {
   slits(0, 2.9, plan.balcony, '+z', 3, 0.22, 4.4, 0.7)
   place(slab(7.2, 5.6, 4.3, 1), 0, roof + 4.3, tombZ, pale)
   place(arch(3.6, 4.9, 1.56, 1.5, 0.75, 28), 0, roof, plan.facade - 0.375, ivory)
-  dark.block(0, roof + 1.15, plan.facade - 0.64, 1.7, 2.4, 0.02, ink)
+  // The dark lining faces the porch. Its reverse must leave the camera
+  // looking out of the tomb a clear view on the way back from the cube.
+  dark.place(new T.PlaneGeometry(1.7, 2.4), 0, roof + 1.15, plan.facade - 0.64, ink)
   for (const s of [-1, 1]) {
     dark.place(facing(pill(0.5, 2.5), '+z'), s * 2.28, roof + 2.2, tombZ + 2.804, ink)
     slits(s * 3.6, roof + 2.2, tombZ, s > 0 ? '+x' : '-x', 3, 0.3, 2.6, 1)
@@ -436,11 +438,14 @@ export function buildMausoleum(root, tex) {
     lantern.position.y = lampY + 0.1
     flame.position.y = flameHalo.position.y = lampY
 
+    // The ray runs down the axis the camera takes through the tomb door,
+    // so it steps aside for the crossing.
+    const crossing = state.passage?.door.back === 'cube'
     const path = lightPath({ span, lamp })
     legs.forEach((leg, i) => {
       const a = path.points[i],
         b = path.points[i + 1]
-      leg.visible = !!b
+      leg.visible = !!b && !crossing
       if (!b) return
       const dz = b[0] - a[0],
         dy = b[1] - a[1]
@@ -451,7 +456,8 @@ export function buildMausoleum(root, tex) {
     const [endZ, endY] = path.points.at(-1)
     spark.position.set(0, endY, endZ + 0.06)
     const [turnZ, turnY] = path.points[1]
-    glint.visible = path.points.length > 2 && turnY < 0.01
+    glint.visible = path.points.length > 2 && turnY < 0.01 && !crossing
+    spark.visible = !crossing
     glint.position.set(0, 0.012, turnZ)
 
     // The door warms up over a moment and cools as quickly.
@@ -462,7 +468,7 @@ export function buildMausoleum(root, tex) {
     const finale = state.ending ? Math.sin((Math.PI * state.ending) / 3.8) : 0
     eye.material.color.copy(shut).lerp(open, glow)
     door.material.opacity = glow
-    doorHalo.material.opacity = glow * (0.42 + 0.1 * pulse + 0.35 * finale)
+    doorHalo.material.opacity = glow * (0.42 + 0.1 * pulse + 0.35 * finale) * (crossing ? 0.25 : 1)
     spill.material.opacity = glow * (0.4 + 0.08 * pulse + 0.3 * finale)
     spark.material.opacity = 0.6 + 0.25 * pulse
 

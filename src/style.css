@@ -44,6 +44,24 @@ canvas {
   background: #dcebff;
   box-shadow: 0 0 6px #9ec3ff;
 }
+/* Overcast noon on raw concrete: the haze thickens towards the ground. */
+#world[data-scene='cube'] #mist {
+  background: linear-gradient(#f2f0eb44, transparent 20%, transparent 70%, #c3c9d255 90%, #aab1bd99 104%),
+    radial-gradient(ellipse at 50% 46%, transparent 60%, #e9e7e255);
+}
+#world[data-scene='cube'] #motes i {
+  background: #ffffff;
+  box-shadow: 0 0 5px #ffffffcc;
+}
+/* Polar night inside the winter stage: the edges sink into deep blue. */
+#world[data-scene='cube'][data-stage='winter'] #mist {
+  background: linear-gradient(transparent 72%, #0a174033 90%, #060d2a99 104%),
+    radial-gradient(ellipse at 50% 46%, transparent 56%, #060c2666);
+}
+#world[data-scene='cube'][data-stage='winter'] #motes i {
+  background: #eaf8ff;
+  box-shadow: 0 0 6px #9fe3ffcc;
+}
 /* Dawn over the water: a pale veil at the edges instead of a dark one. */
 #world[data-scene='taj'] #mist {
   background: linear-gradient(#fff3e055, transparent 22%, transparent 74%, #a9b4e044 92%, #8f9bd680 104%),
@@ -299,6 +317,16 @@ h1 svg {
 #world[data-scene='cloister'] #break button::before {
   background: #c7e0ff;
   box-shadow: 0 0 9px 1px #7bb4ffaa;
+}
+#world[data-scene='cube'] #break {
+  background: #30364ad9;
+}
+#world[data-scene='cube'] #break h2 {
+  color: #f0ebdf;
+}
+#world[data-scene='cube'] #break button::before {
+  background: #f0bb2e;
+  box-shadow: 0 0 9px 1px #f0bb2e99;
 }
 #world[data-scene='taj'] #break {
   background: #4a3d6ecc;

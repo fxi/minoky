@@ -2,6 +2,8 @@ import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import * as C from './src/cube.js'
+import * as W from './src/winter.js'
 
 await mkdir('.test-results', { recursive: true })
 const vite = await createServer({ server: { host: '127.0.0.1', port: 5182, hmr: false } })
@@ -30,8 +32,9 @@ try {
     if (['warning', 'error'].includes(m.type())) console.log(m.text().slice(0, 500))
   })
   // Entering a level directly needs the ones before it on record as solved.
-  const direct = ['cloister', 'taj'].find((id) => process.argv.includes('--' + id))
-  const solved = { cloister: ['ascent'], taj: ['ascent', 'cloister'] }[direct] ?? []
+  const direct = ['cloister', 'taj', 'cube'].find((id) => process.argv.includes('--' + id))
+  const solved =
+    { cloister: ['ascent'], taj: ['ascent', 'cloister'], cube: ['ascent', 'cloister', 'taj'] }[direct] ?? []
   await page.addInitScript((ids) => {
     for (const id of ids) localStorage.setItem('minoky.' + id, 'yes')
   }, solved)
@@ -50,6 +53,26 @@ try {
   }
   await page.goto(vite.resolvedUrls.local[0] + '?test')
   await page.waitForFunction(() => window.minoky || !document.querySelector('#error').hidden)
+  // Sample every rendered frame, including those between Playwright actions.
+  await page.evaluate(() => {
+    const world = document.getElementById('world')
+    window.crossing = []
+    function observe() {
+      const { passage, inside, camera } = window.minoky()
+      if (passage) {
+        const { door, returning, travel, exit } = passage
+        window.crossing.push({
+          from: returning ? door.back : door.front,
+          inside, travel, exit,
+          distance: (camera[2] - door.z) * (returning ? -1 : 1),
+          stage: world.dataset.stage,
+          level: world.dataset.scene,
+        })
+      }
+      requestAnimationFrame(observe)
+    }
+    requestAnimationFrame(observe)
+  })
   const status = () => page.evaluate(() => window.minoky())
   const shot = async (key) => {
     await page.waitForTimeout(250)
@@ -88,8 +111,21 @@ try {
       [kind, target]
     )
   }
-  const arrived = (scene) =>
-    page.waitForFunction((n) => window.minoky().scene === n && !window.minoky().arrival, scene)
+  const arrived = async (scene) => {
+    await page.waitForFunction((n) => window.minoky().scene === n && !window.minoky().arrival, scene)
+    const frames = await page.evaluate(() => window.crossing.splice(0))
+    assert.equal((await status()).inside, scene)
+    if (!frames.length && direct === scene) return
+    const changes = frames.filter((frame, i) => frame.inside !== frames[i - 1]?.inside)
+    assert.deepEqual(changes.map((frame) => frame.inside), [frames[0]?.from, scene])
+    assert.ok(changes[1].travel > 0 && changes[1].exit === 0, 'switch while walking')
+    assert.ok(changes[1].distance <= 0.08, 'the camera reaches the doorway before pulling back')
+    assert.ok(frames.some((frame) => frame.exit > 0.9), 'observe the pullback')
+    for (const { inside, stage, level } of frames) {
+      assert.equal(stage, inside)
+      assert.equal(level, C.levelOf(inside))
+    }
+  }
   const aligned = async (from, to) => {
     const { targets } = await status()
     assert.ok(Math.hypot(...targets[from].map((n, i) => n - targets[to][i])) < 1e-3, from + ' meets ' + to)
@@ -157,11 +193,224 @@ try {
     await slide('span', 0)
     assert.equal((await status()).lit, true)
     await shot('taj-lit')
+    // The tomb door opens on The Cube.
     await click('tomb')
-    await page.waitForFunction(() => window.minoky().ending > 1.2)
-    await shot('taj-tomb')
-    await page.waitForFunction(() => window.minoky().completed)
+    await page.waitForFunction(() => window.minoky().passage?.travel >= 0.4)
+    await shot('taj-crossing')
+  }
+
+  // Visit the stage in front, turn the die until the sky faces the quay
+  // the right way up, cross it and leave by its far door.
+  async function cubeWalk() {
+    await arrived('cube')
+    await page.evaluate(() => (window.fast = true))
     await idle()
+    await shot('cube-arrival')
+    if (direct === 'cube') {
+      await click(C.gate)
+      await page.waitForFunction(() => window.minoky().passage?.travel >= 0.4)
+      await shot('cube-return')
+      await arrived('taj')
+      assert.equal((await status()).node, 'porch')
+      await click('tomb')
+      await page.waitForFunction(() => window.minoky().passage?.travel >= 0.4)
+      await shot('cube-forward')
+      await page.evaluate(() => (window.fast = false))
+      await page.waitForFunction(() => window.minoky().passage?.exit >= 0.9)
+      await page.screenshot({ path: '.test-results/' + prefix + '-cube-covered.png' })
+      await arrived('cube')
+      assert.equal((await status()).node, C.start)
+      await page.waitForFunction(() => window.minoky().cubeReveal === 1)
+      await shot('cube-revealed')
+      await page.evaluate(() => (window.fast = true))
+    }
+    // Pull a grip a quarter turn round its axis.
+    const pull = async (kind) => {
+      const { knob, end } = (await status()).handles[kind]
+      await page.mouse.move(...knob)
+      await page.mouse.down()
+      await page.mouse.move(...knob.map((v, i) => (v + end[i]) / 2), { steps: 5 })
+      await page.mouse.move(...end, { steps: 5 })
+      await page.mouse.up()
+      await idle()
+    }
+    // The fewest pulls that bring a stage to the quay the right way up.
+    const bring = async (world) => {
+      const index = C.stages.findIndex((stage) => stage.world === world)
+      const { mechanism } = await status()
+      const seen = new Map([[mechanism.die.join(), []]])
+      const queue = [mechanism.die]
+      for (const pose of queue) {
+        if (C.open({ ...mechanism, die: pose }) === index) {
+          for (const kind of seen.get(pose.join())) await pull(kind)
+          break
+        }
+        for (const kind of C.axes) {
+          const next = C.turned(pose, kind, 1)
+          if (seen.has(next.join())) continue
+          seen.set(next.join(), [...seen.get(pose.join()), kind])
+          queue.push(next)
+        }
+      }
+      assert.equal(C.open((await status()).mechanism), index)
+    }
+    const enter = async (scene) => {
+      const [x, y] = (await status()).targets.apron
+      const [u, v] = (await status()).targets.summit
+      // The middle of the doorway is ahead of the apron.
+      await page.touchscreen.tap(x + (x - u) * 1.6, y + (y - v) * 1.6 - 30)
+      await page.waitForFunction(() => window.minoky().passage?.travel >= 0.3)
+      await shot('cube-enter-' + scene)
+      if (scene === 'winter') {
+        await page.waitForFunction(() => window.minoky().passage?.exit >= 0.5)
+        await page.screenshot({ path: '.test-results/' + prefix + '-winter-reveal.png' })
+      }
+      await arrived(scene)
+      await idle()
+    }
+    const leave = async () => {
+      const { scene, view } = await status()
+      const winter = scene === 'winter' && view === 0
+      if (winter) await page.evaluate(() => (window.fast = false))
+      await click('sill')
+      if (winter) {
+        for (const [key, travel] of [['seam', -1.94], ['parting', -1.47], ['open', -0.74]]) {
+          await page.waitForFunction((d) => window.minoky().passage?.travel >= d, travel)
+          await page.screenshot({ path: '.test-results/' + prefix + '-winter-' + key + '.png' })
+        }
+        await page.evaluate(() => (window.fast = true))
+      }
+      await arrived('cube')
+      await idle()
+    }
+    const turn = async (view) => {
+      for (let i = 0; i < 4 && (await status()).view !== view; i++) {
+        await page.keyboard.press('ArrowLeft')
+        await page.waitForFunction(() => !window.minoky().snapping)
+      }
+      assert.equal((await status()).view, view)
+    }
+    // Winter: up the free flight, into the mirror for the frozen one, out
+    // on the balcony, then down the seam to the seal in the reflection.
+    const winterWalk = async () => {
+      const go = async (node) => {
+        await click(node)
+        await wait(node)
+      }
+      await shot('winter-arrival')
+      await go('loft')
+      await shot('winter-loft')
+      await slide('pane', 2)
+      await shot('winter-contact')
+      await go(W.twin(2, 'high'))
+      await shot('winter-mirror')
+      await go('spur')
+      await shot('winter-balcony')
+      await turn(1)
+      await aligned('spur', 'pierIn')
+      await shot('winter-crossing')
+      await go('pierOut')
+      await shot('winter-pier')
+      await slide('pane', 1)
+      await turn(2)
+      await shot('winter-view2')
+      await turn(3)
+      await aligned('pierOut', W.twin(1, 'apse'))
+      await shot('winter-landing')
+      await go(W.twin(1, 'centre'))
+      await slide(C.seal('winter'), 1)
+      await shot('winter-sealed')
+      // The end of the footbridge and the end of the aisle are one place
+      // on screen, so aim for its other end.
+      await go('pierIn')
+      await turn(1)
+      await go('high')
+      await turn(0)
+      await slide('pane', 2)
+      await go('boards')
+      await shot('winter-home')
+      await leave()
+    }
+    // A tap on a grip turns the die too. Orbit by hand and back.
+    await page.touchscreen.tap(...(await status()).handles.tip.knob)
+    await idle()
+    assert.notDeepEqual((await status()).mechanism.die, C.initialCube().die)
+    await shot('cube-turned')
+    const { width, height } = page.viewportSize()
+    await page.mouse.move(width * 0.2, height * 0.93)
+    await page.mouse.down()
+    await page.mouse.move(width * 0.2 + Math.min(width * 0.4, 300), height * 0.93, { steps: 6 })
+    await page.mouse.up()
+    await page.waitForFunction(() => window.minoky().view === 1 && !window.minoky().snapping)
+    await shot('cube-side')
+    for (const view of [2, 3, 0]) {
+      await turn(view)
+      const { targets, handles } = await status()
+      for (const [x, y] of [targets.gate, targets.middle, ...Object.values(handles).map((h) => h.knob)])
+        assert.ok(x > 0 && x < width && y > 0 && y < height, 'stairs and grips stay in view')
+    }
+    await click('middle')
+    await wait('middle')
+    await shot('cube-stairs')
+    await click('apron')
+    await wait('apron')
+    await shot('cube-parvis')
+    if (direct === 'cube') {
+      await page.mouse.move(width / 2, height / 2)
+      await page.mouse.wheel(0, 250)
+      await page.waitForFunction(() => window.minoky().zoom < 0.9)
+      // The zoom value changes on input. Targets use the next rendered camera.
+      await shot('cube-descent')
+      await click('landing')
+      await wait('landing')
+      await page.keyboard.press('0')
+      await page.waitForFunction(() => window.minoky().zoom === 1)
+      await page.evaluate(() => new Promise(requestAnimationFrame))
+      await click('apron')
+      await wait('apron')
+    }
+    // The door of the sky stays shut until every other stage is sealed.
+    await bring('sky')
+    await shot('cube-sky')
+    await enter('sky')
+    await click('centre')
+    await wait('centre')
+    await shot('cube-sky-shut')
+    await leave()
+    for (const world of C.sealed) {
+      await bring(world)
+      await enter(world)
+      if (world === 'winter') {
+        await winterWalk()
+        if (direct === 'cube') {
+          for (const view of [1, 2, 3]) {
+            await enter(world)
+            await turn(view)
+            if (view === 2) {
+              // The grip projects over the exit here. Drags still slide it.
+              await slide('pane', 1)
+              await slide('pane', 2)
+            }
+            await leave()
+          }
+        }
+        continue
+      }
+      await click('centre')
+      await wait('centre')
+      await slide(C.seal(world), 1)
+      await shot('cube-' + world)
+      await leave()
+    }
+    await bring('sky')
+    await enter('sky')
+    await click('exit')
+    await page.waitForFunction(() => window.minoky().passage?.travel >= 0.4)
+    await shot('cube-through')
+    await arrived('ascent')
+    assert.equal((await status()).node, 'start')
+    assert.equal(await page.evaluate(() => localStorage.getItem('minoky.cube')), 'yes')
+    await shot('cube-home')
   }
 
   // 1. Streamlined title screen
@@ -175,11 +424,13 @@ try {
     '01The Ascent',
     '02The Cloister',
     '03The Taj Mahal',
+    '04The Cube',
   ])
   assert.equal(await page.locator('#ascent').isEnabled(), true)
   assert.equal(await page.locator('#cloister').isEnabled(), solved.includes('ascent'))
   assert.equal(await page.locator('#taj').isEnabled(), solved.includes('cloister'))
-  assert.equal(await page.locator('#soon span').count(), 7)
+  assert.equal(await page.locator('#cube').isEnabled(), solved.includes('taj'))
+  assert.equal(await page.locator('#soon span').count(), 6)
   await shot('levels')
   await page.locator('#levelsBack').tap()
   await screen('home')
@@ -210,11 +461,14 @@ try {
     await page.locator('#levels').tap()
     await page.locator('#' + direct).tap()
     await screen('playing')
+    // A menu selection replaces motion immediately, before the next draw.
+    await page.waitForFunction((name) => window.minoky().inside === name, direct)
     if (landscape) await page.setViewportSize({ width: 1194, height: 672 })
     if (direct === 'cloister') await cloisterWalk()
-    await tajWalk()
+    if (direct !== 'cube') await tajWalk()
+    await cubeWalk()
     assert.deepEqual(errors, [])
-    console.log('Pass — title, credits, pause switch, then from ' + direct + ' to the tomb')
+    console.log('Pass — title, credits, pause switch, then from ' + direct + ' up The Cube to The Ascent')
   } else {
     // Play Scene 1 through the live portal into The Cloister
     await page.evaluate(() => (window.fast = true))
@@ -232,15 +486,16 @@ try {
     await shot('portal-crossing')
     await cloisterWalk()
     await tajWalk()
-    // All three levels now show as solved.
+    await cubeWalk()
+    // All four levels now show as solved.
     await page.keyboard.press('Escape')
     await screen('pause')
     await page.locator('.to-home').tap()
     await page.locator('#levels').tap()
-    assert.equal(await page.locator('#named svg[aria-label=Completed]').count(), 3)
+    assert.equal(await page.locator('#named svg[aria-label=Completed]').count(), 4)
     await shot('levels-solved')
     assert.deepEqual(errors, [])
-    console.log('Pass — full route: title, credits, Ascent, Cloister and The Taj Mahal through both doors')
+    console.log('Pass — full route: title, credits, Ascent, Cloister, The Taj Mahal and The Cube back to The Ascent')
   }
 } finally {
   await browser?.close()

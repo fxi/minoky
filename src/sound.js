@@ -10,6 +10,7 @@ export function createSound() {
     ascent: { level: 0.011, pitch: 1 },
     cloister: { level: 0.007, pitch: 1.189, bells: [523.25, 587.33, 659.25, 783.99] },
     taj: { level: 0.006, pitch: 1.335, bells: [587.33, 739.99, 880, 987.77, 1108.73] },
+    cube: { level: 0.003, pitch: 0.749 },
   }
   const drones = []
   function start() {
@@ -49,6 +50,62 @@ export function createSound() {
     osc.start(t)
     osc.stop(t + length)
   }
+  // The Cube hums a slightly different note in each ear, so the beat between
+  // them is heard inside the head, and keeps time with a soft pulse.
+  const tempo = 104 / 60
+  const scale = [164.81, 196, 246.94, 293.66, 329.63, 392, 493.88]
+  let ears = null,
+    step = -1
+  function binaural(on) {
+    if (!context) return
+    if (!ears && on) {
+      ears = [
+        [82.41, -1],
+        [88.41, 1],
+        [164.81, -1],
+        [168.81, 1],
+      ].map(([f, side], i) => {
+        const osc = context.createOscillator(),
+          amp = context.createGain(),
+          pan = context.createStereoPanner()
+        osc.frequency.value = f
+        pan.pan.value = side
+        amp.gain.value = 0
+        osc.connect(amp).connect(pan).connect(master)
+        osc.start()
+        return { gain: amp.gain, level: i < 2 ? 0.05 : 0.014 }
+      })
+    }
+    for (const ear of ears ?? [])
+      ear.gain.setTargetAtTime(on ? ear.level : 0, context.currentTime, on ? 1.4 : 0.5)
+  }
+  function voice(f, length, volume, side, type = 'sine') {
+    if (!context || muted) return
+    const osc = context.createOscillator(),
+      env = context.createGain(),
+      pan = context.createStereoPanner()
+    const t = context.currentTime
+    osc.type = type
+    osc.frequency.value = f
+    pan.pan.value = side
+    env.gain.setValueAtTime(0, t)
+    env.gain.linearRampToValueAtTime(volume, t + 0.012)
+    env.gain.exponentialRampToValueAtTime(0.0001, t + length)
+    osc.connect(env).connect(pan).connect(master)
+    osc.start(t)
+    osc.stop(t + length)
+  }
+  function pulse(time) {
+    const now = Math.floor(time * tempo * 2)
+    if (now === step) return
+    step = now
+    const eighth = ((now % 16) + 16) % 16
+    if (eighth % 2 === 0) sweep(eighth % 8 ? 72 : 96, 41, 0.22, eighth % 8 ? 0.05 : 0.085)
+    else voice(5200, 0.03, 0.006, eighth % 4 === 1 ? -0.6 : 0.6, 'square')
+    // A sparse line that never lands twice on the same note.
+    const pick = (now * 7 + Math.floor(now / 16) * 3) % scale.length
+    if ([3, 6, 10, 13].includes(eighth)) voice(scale[pick], 0.5, 0.018, pick % 2 ? 0.7 : -0.7, 'triangle')
+  }
   let nextChime = 0
   return {
     start,
@@ -56,8 +113,10 @@ export function createSound() {
     ambience(next, time) {
       if (!context) return
       const { level, pitch, bells } = moods[next] ?? moods.ascent
+      if (next === 'cube') pulse(time)
       if (world !== next) {
         world = next
+        binaural(next === 'cube')
         const now = context.currentTime
         for (const d of drones) {
           d.gain.cancelScheduledValues(now)

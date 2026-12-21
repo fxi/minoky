@@ -8,6 +8,7 @@ import { createMotion } from './motion.js'
 import { pickPath, location as whereabouts } from './navigation.js'
 import { endingDuration } from './cloister.js'
 import { worlds } from './worlds.js'
+import { cubePoints, levelOf } from './cube.js'
 import { lightPath } from './taj.js'
 import {
   places,
@@ -23,6 +24,7 @@ import {
 
 const el = (id) => document.getElementById(id)
 const canvas = el('game')
+const minZoom = 0.86
 
 async function play() {
   const renderer = new T.WebGPURenderer({
@@ -60,6 +62,11 @@ async function play() {
   const framing = Object.fromEntries(
     Object.entries(worlds).map(([key, world]) => [key, world.frame.map((p) => new T.Vector3(...p))])
   )
+  const gate = new T.Vector3(...cubePoints.gate)
+  const middle = new T.Vector3(...cubePoints.middle)
+  const lower = new T.Vector3()
+  const arch = new T.Vector3()
+  framing.cube.push(lower, arch)
   const gripTop = new T.Vector3(...places.gate).add(new T.Vector3(1.56, 3.8, 0))
   const upperTargets = ['left', 'far', 'summit', 'gate'].map((key) => new T.Vector3(...places[key]))
   upperTargets.push(gripTop, new T.Vector3(...gripPosition(1)))
@@ -79,7 +86,8 @@ async function play() {
 
   function frame(yaw) {
     const rear = smooth(Math.max(0, Math.cos(angle - angleFor(2))))
-    const basePitch = elevation + rearTilt * rear
+    const lens = worlds[state.world].camera ?? { elevation, rearTilt }
+    const basePitch = lens.elevation + lens.rearTilt * rear
     const {
       approach,
       lift,
@@ -92,6 +100,18 @@ async function play() {
     eye.set(Math.sin(a) * Math.cos(pitch), Math.sin(pitch), Math.cos(a) * Math.cos(pitch))
     screenX.set(Math.cos(a), 0, -Math.sin(a))
     screenY.crossVectors(eye, screenX)
+    const catPos = cat.scene.position
+    if (state.world === 'cube') {
+      // Follow the full run, including the flat between flights. Keep the
+      // middle landing in view so Minoky can always walk back down.
+      const foot = cubePoints.landing[2]
+      // Zooming out from the top brings the lower arch back within reach.
+      const focus = smooth(clamp((zoom - minZoom) / (1 - minZoom)))
+      const climb = focus * smooth(clamp((foot - catPos.z) / (foot - cubePoints.summit[2])))
+      lower.lerpVectors(gate, middle, climb)
+      arch.copy(lower)
+      arch.y += 2.6 * (1 - climb)
+    }
     const bounds = framing[state.world]
     const xs = bounds.map((p) => p.dot(screenX)),
       ys = bounds.map((p) => p.dot(screenY))
@@ -110,8 +130,7 @@ async function play() {
     }
     const finale = state.ending ? Math.sin((Math.PI * state.ending) / endingDuration) ** 2 : 0
     const h = Math.max(top - bottom, ((right - left) * height) / width) / (zoom + 0.72 * finale)
-    const catPos = cat.scene.position
-    const follow = clamp(1 - 1 / zoom + 0.04 + finale * 0.78)
+    const follow = clamp(1 - 1 / zoom + (state.world === 'cube' ? 0 : 0.04) + finale * 0.78)
     const centerX = T.MathUtils.lerp((left + right) / 2, catPos.dot(screenX), follow)
     const centerY = T.MathUtils.lerp((top + bottom) / 2, catPos.dot(screenY) + 0.76, follow)
     const center = screenX
@@ -124,7 +143,7 @@ async function play() {
     // comes down to Minoky's height, preserving framing at the focus plane.
     if (approach > 0.001) {
       camera = dolly
-      const { travel, returning } = state.passage
+      const { travel, returning, beyond, depth } = state.passage
       const stride = smooth(clamp(travel / (returning ? 1.65 : 3.1)))
       const focus = catPos.clone().add(new T.Vector3(0, 0.96 - 0.31 * stride, 0))
       center.lerp(focus, approach)
@@ -132,7 +151,11 @@ async function play() {
       const close = T.MathUtils.lerp(door, returning ? 1.47 : 1.86, returning ? lift : stride)
       const swing = returning ? smooth(clamp((orbit - 0.43) / 0.5)) : orbit
       const half = T.MathUtils.lerp(h / 2, close + 0.72 * swing, approach)
-      const tan = (0.625 + 0.25 * lift * (1 - swing)) * approach
+      // On a short landing, bring the eye up to the doorway by the last
+      // step. Widen the lens to keep the same framing, then ease it back.
+      const normal = (0.625 + 0.25 * lift * (1 - swing)) * approach
+      const fit = smooth(clamp(travel / beyond)) * (1 - orbit)
+      const tan = T.MathUtils.lerp(normal, Math.max(normal, (half * Math.cos(pitch)) / depth), fit)
       const distance = half / tan
       camera.fov = 2 * T.MathUtils.radToDeg(Math.atan(tan))
       camera.near = Math.max(0.035, distance - 42)
@@ -152,7 +175,7 @@ async function play() {
     camera.lookAt(center)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    stage.animate(time, state, cat, motion.pose)
+    stage.animate(time, state, cat, motion.pose, camera)
     cat.visibility(stage.groups[state.world], eye, camera, approach > 0.45)
     mist.style.opacity = motes.style.opacity = 1 - approach
     notice(approach)
@@ -198,9 +221,9 @@ async function play() {
   function handles() {
     return worlds[state.world].controls.map((control) => ({
       control,
-      knob: project(control.at(control.value(state))),
-      start: project(control.at(0)),
-      end: project(control.at(control.range)),
+      knob: project(control.at(control.value(state), state)),
+      start: project(control.at(0, state)),
+      end: project(control.at(control.range, state)),
     }))
   }
 
@@ -210,6 +233,7 @@ async function play() {
       handles().find(
         ({ control, knob }) =>
           (!control.views || control.views.includes(state.view)) &&
+          (!control.shown || control.shown(state)) &&
           knob.distanceTo(p) < Math.max(control.reach[0], px * control.reach[1])
       ) ?? null
     )
@@ -217,6 +241,7 @@ async function play() {
 
   // Measure the drag along the slot as it appears on screen.
   function controlGesture({ control, start, end }, x, y) {
+    if (control.measure) return control.measure({ project, x, y })
     const stroke = end.sub(start)
     const scale = control.range / stroke.lengthSq()
     return (u, v) => ((u - x) * stroke.x + (v - y) * stroke.y) * scale
@@ -290,10 +315,11 @@ async function play() {
     const { clientX: x, clientY: y } = e
     pointers.set(e.pointerId, { x, y })
     if (gesture.pinch) {
-      if (pointers.size === 2) zoom = clamp((gesture.zoom * span()) / gesture.distance, 0.86, 1.8)
+      if (pointers.size === 2) zoom = clamp((gesture.zoom * span()) / gesture.distance, minZoom, 1.8)
       return
     }
     if (gesture.control) {
+      if (Math.hypot(x - gesture.x, y - gesture.y) > 7) gesture.drag = true
       motion.drag(gesture.control(x, y))
       return
     }
@@ -307,8 +333,20 @@ async function play() {
     if (!pointers.delete(e.pointerId) || pointers.size) return
     clearTimeout(pauseTimer)
     if (gesture.control) {
-      if (e.type === 'pointerup') motion.drag(gesture.control(e.clientX, e.clientY))
-      motion.release(e.type !== 'pointerup')
+      const { control } = gesture.element
+      const tapped = e.type === 'pointerup' && !gesture.drag &&
+        Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) <= 7
+      // From behind the winter hall the mirror grip can cover the red
+      // threshold. A tap here still exits, while a drag moves the mirror.
+      const exit = tapped && control.kind === 'pane' &&
+        project(motion.points.sill).distanceTo(new T.Vector2(gesture.x, gesture.y)) <= Math.max(10, px * 0.65)
+      if (exit) {
+        motion.release(true)
+        motion.tap('sill')
+      } else {
+        if (e.type === 'pointerup') motion.drag(gesture.control(e.clientX, e.clientY))
+        motion.release(e.type !== 'pointerup', tapped && control.tapStep && (control.step ?? 1))
+      }
     } else if (!gesture.element) {
       if (gesture.drag && !blocked(true) && !gesture.pinch)
         settle(Math.round((angleFor(0) - angle) / turn))
@@ -337,7 +375,7 @@ async function play() {
     'wheel',
     (e) => {
       e.preventDefault()
-      if (!blocked() && !gesture) zoom = clamp(zoom * Math.exp(-e.deltaY * 0.001), 0.86, 1.8)
+      if (!blocked() && !gesture) zoom = clamp(zoom * Math.exp(-e.deltaY * 0.001), minZoom, 1.8)
     },
     { passive: false }
   )
@@ -357,12 +395,16 @@ async function play() {
       snap = gesture = null
       zoom = 1
       railFocus = 0
-      angle = angleFor(0)
+      angle = angleFor(worlds[id].view ?? 0)
       motion = createMotion(cat, stage, sound, id)
       cat.reset()
       state = motion.state
       sound.chord(
-        { cloister: [261.63, 392, 523.25], taj: [293.66, 440, 554.37] }[id] ?? [110, 164.81, 329.63]
+        {
+          cloister: [261.63, 392, 523.25],
+          taj: [293.66, 440, 554.37],
+          cube: [82.41, 123.47, 164.81, 246.94],
+        }[id] ?? [110, 164.81, 329.63]
       )
     },
     suspend() {
@@ -419,7 +461,6 @@ async function play() {
       }
     }
     time += dt
-    sound.ambience(stage.portal.world, time)
     if (snap) {
       const t = clamp((time - snap.start) / 0.32)
       angle = T.MathUtils.lerp(snap.from, angleFor(snap.index), smooth(t))
@@ -436,9 +477,9 @@ async function play() {
     motion.update(dt, time, yaw)
     if (!completed && state.completed) menu.finish()
     if (before !== state.world) {
-      angle = angleFor(0)
+      angle = angleFor(worlds[state.world].view ?? 0)
       zoom = 1
-      menu.arrive(state.world)
+      menu.arrive(levelOf(state.world))
     }
     if (!gesture && !motion.busy) {
       const onPlate =
@@ -446,7 +487,15 @@ async function play() {
       railFocus = clamp(railFocus + ((onPlate ? 1 : -1) * dt) / 0.91)
     }
     frame(yaw)
-    stage.portal.draw(renderer, camera, state.passage, time, false, state.world)
+    stage.portal.draw(renderer, camera, state.passage, time, false, state.world, state)
+    // The camera can enter before the walk ends. Match this frame's weather
+    // and ambience without advancing level progress ahead of Minoky.
+    const world = stage.portal.world
+    const level = levelOf(world)
+    const { dataset } = mist.parentElement
+    if (dataset.scene !== level) dataset.scene = level
+    if (dataset.stage !== world) dataset.stage = world
+    sound.ambience(level, time)
   }
 
   if (import.meta.env.DEV && location.search.includes('test')) {
@@ -462,7 +511,9 @@ async function play() {
       moving: motion.walking,
       busy: motion.busy,
       handles: Object.fromEntries(
-        handles().map(({ control, knob, start, end }) => [
+        handles()
+          .filter(({ control }) => !control.shown || control.shown(state))
+          .map(({ control, knob, start, end }) => [
           control.kind,
           { knob: knob.toArray(), start: start.toArray(), end: end.toArray(), range: control.range },
         ])

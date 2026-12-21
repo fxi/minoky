@@ -54,6 +54,9 @@ function projection(p, a, b) {
 // Pick on the visible floor first. Reachability is a separate decision,
 // so a tap on a disconnected bank cannot silently select a nearer step.
 export function pickPath(state, points, project, p, px) {
+  const pick = worlds[state.world].pick
+  const special = pick?.(state, project, p, px)
+  if (special) return special
   const choices = []
   const tolerance = Math.max(11, px * 0.64)
   const screen = (key) => project(points[key])
@@ -76,7 +79,9 @@ export function pickPath(state, points, project, p, px) {
     if (area && Math.abs(rel.cross(v)) <= area && Math.abs(rel.cross(u)) <= area) return 'left'
   }
   for (const edge of spans(state)) {
-    if (edge.view !== undefined) continue
+    // The theatre picks its own landings and doors. Only the stairs allow
+    // stops between them, so the gangway can never retract under Minoky.
+    if (edge.view !== undefined || (pick && !edge.stairs)) continue
     const { from, to } = edge
     const a = screen(from),
       b = screen(to)

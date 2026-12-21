@@ -1,13 +1,53 @@
 import * as T from 'three/webgpu'
-import { screenUV, texture } from 'three/tsl'
-import { clamp, smooth, angleFor, elevation } from './level.js'
-import { beyond } from './worlds.js'
+import { color, mix, screenUV, texture, uniform } from 'three/tsl'
+import { clamp, smooth, angleFor, elevation, rearTilt } from './level.js'
+import { beyond, doorOpen, worlds } from './worlds.js'
+import { depth, returnTurn } from './cube.js'
 
-// Every pass shares a camera, a cat and the thresholds. Hide the apertures
-// in the destination pass so looking back never samples the current target.
-export function createPortal(scene, groups, traveller, backdrops, doors) {
+// A vertical seam rises from the floor, then parts like theatre curtains.
+// All six stages share the same threshold. Only draw its rim in the final pass.
+function returnFrame(scene) {
+  const frame = new T.Group()
+  scene.add(frame)
+  const red = new T.MeshBasicMaterial({ color: 0xe44d34 })
+  const light = new T.MeshBasicMaterial({ color: 0xffedbe })
+  const bar = (width, material) => {
+    const mesh = new T.Mesh(new T.BoxGeometry(width, 1, 0.024), material)
+    frame.add(mesh)
+    return mesh
+  }
+  const edges = [-1, 1].map((side) => ({ side, outer: bar(0.055, red), inner: bar(0.018, light) }))
+  const top = bar(0.035, red)
+  top.rotation.z = Math.PI / 2
+  return {
+    frame,
+    open({ door, travel }) {
+      const along = travel + depth.boards
+      const height = door.size[1] * smooth(clamp(along / 0.55))
+      const fraction = smooth(clamp((along - 0.55) / 1.05))
+      const width = door.size[0] * fraction
+      frame.position.set(door.at[0], door.at[1] - door.size[1] / 2, door.z)
+      for (const { side, outer, inner } of edges) {
+        outer.scale.y = inner.scale.y = height
+        outer.position.set(side * (width / 2 + 0.027), height / 2, 0)
+        inner.position.set(side * (width / 2 + 0.009), height / 2, -0.014)
+      }
+      top.visible = width > 0
+      top.scale.y = width
+      top.position.y = height
+      return fraction
+    },
+  }
+}
+
+// Hide the apertures in the destination pass so looking back never samples
+// the current target.
+export function createPortal(scene, groups, traveller, backdrops, doors, theatre) {
+  const makeTarget = () => new T.RenderTarget(1, 1, { type: T.UnsignedByteType })
+  // Only the stage Minoky is crossing needs a live portal.
+  const stageTarget = makeTarget()
   const gates = doors.map((door) => {
-    const target = new T.RenderTarget(1, 1, { type: T.UnsignedByteType })
+    const target = door.stage !== undefined ? stageTarget : makeTarget()
     const material = new T.MeshBasicNodeMaterial({ side: T.DoubleSide })
     material.colorNode = texture(target.texture, screenUV)
     const surface = new T.Mesh(new T.PlaneGeometry(...door.size), material)
@@ -28,37 +68,163 @@ export function createPortal(scene, groups, traveller, backdrops, doors) {
   const direction = new T.Vector3()
   const view = new T.Matrix4()
   const center = new T.Vector3()
+  const parallel = new T.OrthographicCamera()
+  const perspective = new T.PerspectiveCamera()
+  const offset = new T.Vector3()
+  function translated(camera, shift) {
+    const eye = (camera.isOrthographicCamera ? parallel : perspective).copy(camera)
+    eye.position.add(offset.fromArray(shift))
+    eye.updateMatrixWorld()
+    return eye
+  }
   let current = 'ascent'
+  const rim = doors.some((door) => door.stage !== undefined) && returnFrame(scene)
 
-  function draw(renderer, camera, passage, time, title = false, world = 'ascent') {
+  // The theatre shows a stage through every face of the die that looks at
+  // the camera. Each stage is drawn where its doorway would be if that
+  // face were the front one. Clearing a render pass on WebGPU clears the
+  // whole target, even with a scissor. Only opposite faces can share one.
+  const house = theatre && {
+    targets: [makeTarget(), makeTarget(), makeTarget()],
+    undo: theatre.doorway.clone().invert(),
+    placed: new T.Matrix4(),
+    normal: new T.Vector3(),
+    corner: new T.Vector3(),
+    reveal: uniform(0),
+    key: '',
+    refreshAt: 0,
+  }
+  if (house)
+    for (const { pane, axis } of theatre.faces)
+      pane.material.colorNode = mix(color(0x8294af), texture(house.targets[axis].texture, screenUV).rgb, house.reveal)
+  function stages(renderer, camera, time, taken) {
+    const { targets, undo, placed, normal, corner } = house
+    theatre.cage.updateWorldMatrix(true, true)
+    camera.getWorldDirection(direction)
+    const shown = theatre.faces.filter(({ pane }) => {
+      pane.visible = false
+      normal.set(0, 0, 1).transformDirection(pane.matrixWorld)
+      if (taken && normal.z > 0.999) return false
+      if (camera.isOrthographicCamera) return normal.dot(direction) < -0.02
+      corner.setFromMatrixPosition(pane.matrixWorld)
+      return normal.dot(direction.subVectors(camera.position, corner)) > 0
+    })
+    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    const key = [taken, size.x, size.y, ...view.elements, ...theatre.cage.matrixWorld.elements].join()
+    if (key !== house.key || time >= house.refreshAt) {
+      house.key = key
+      house.refreshAt = time + 0.25
+      traveller.visible = false
+      for (const { pane, world, axis } of shown) {
+        let left = Infinity,
+          right = -Infinity,
+          top = Infinity,
+          bottom = -Infinity
+        const { width, height } = pane.geometry.parameters
+        for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          corner.set((x * width) / 2, (y * height) / 2, 0).applyMatrix4(pane.matrixWorld).project(camera)
+          const sx = ((1 + corner.x) * size.x) / 2,
+            sy = ((1 - corner.y) * size.y) / 2
+          left = Math.min(left, sx)
+          right = Math.max(right, sx)
+          top = Math.min(top, sy)
+          bottom = Math.max(bottom, sy)
+        }
+        if (right < 0 || bottom < 0 || left > size.x || top > size.y) continue
+        const target = targets[axis]
+        target.setSize(size.x, size.y)
+        target.scissorTest = true
+        left = clamp(Math.floor(left) - 1, 0, size.x - 1)
+        top = clamp(Math.floor(top) - 1, 0, size.y - 1)
+        target.scissor.set(
+          left,
+          top,
+          clamp(Math.ceil(right) + 1 - left, 1, size.x - left),
+          clamp(Math.ceil(bottom) + 1 - top, 1, size.y - top)
+        )
+        const group = groups[world]
+        group.updateMatrix()
+        group.matrixAutoUpdate = false
+        group.matrix.premultiply(placed.multiplyMatrices(pane.matrixWorld, undo))
+        group.matrixWorldNeedsUpdate = true
+        show(world, camera)
+        renderer.setRenderTarget(target)
+        renderer.render(scene, camera)
+        renderer.setRenderTarget(null)
+        group.matrixAutoUpdate = true
+        group.updateMatrix()
+      }
+      traveller.visible = true
+    }
+    return shown
+  }
+  let show
+
+  function draw(renderer, camera, passage, time, title = false, world = 'ascent', state = null) {
     // The cat can already be on the far side while the camera still sees
     // the frame. Swap while the aperture fills the view, just before the
     // near clip plane can cut through the portal texture.
-    camera.getWorldDirection(direction)
     current = world
     if (passage) {
       const { door, returning } = passage
       const pastDoor = returning
         ? camera.position.z > door.z - 0.08
         : camera.position.z < door.z + 0.08
-      const crossed = passage.travel > 0 && pastDoor
-      current = crossed !== returning ? door.back : door.front
+      const destination = returning ? door.front : door.back
+      // The orbit and pullback can take the eye back across the plane.
+      // Commit once, at the latest when the walk ends and the world changes.
+      passage.crossed ||= (passage.travel > 0 && pastDoor) || world === destination
+      current = passage.crossed ? destination : beyond(door, destination)
+    }
+    // The last arch loops to the first pier in a different coordinate
+    // frame. Carry the camera and the entire traveller across together.
+    const shift = passage?.door.offset
+    const crossing = shift && current !== world
+    if (crossing) {
+      camera = translated(camera, shift)
+      traveller.position.fromArray(shift)
     }
     renderer.getDrawingBufferSize(size)
-    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    function show(name) {
+    show = function (name, eye) {
       for (const key in groups) groups[key].visible = key === name
-      scene.background = backdrops[name](renderer, camera, view, size)
+      scene.background = backdrops[name](renderer, eye, view, size)
     }
+    // Looking through the tomb must never expose the hollow die or a stale
+    // screen-space preview. Keep the faces opaque until the overview settles.
+    if (house) {
+      house.reveal.value = 0
+      for (const { pane } of theatre.faces) pane.visible = true
+    }
+    if (rim) rim.frame.visible = false
+    let showRim = false
     for (const gate of gates) gate.surface.visible = false
     for (const gate of gates) {
       const { door, target, surface } = gate
       gate.through = false
       if (title || (door.front !== current && door.back !== current)) continue
       const sign = current === door.back ? -1 : 1
-      gate.through = (camera.position.z - door.z) * sign > 0 && direction.z * sign < 0
+      if (door.offset && current === door.back) continue
+      if (passage && door !== passage.door && current === 'cube') continue
+      // Ordinary views of the die use its six panes. From within a stage,
+      // turning to face the sill alone never opens the way back.
+      if (door.stage !== undefined && (passage?.door !== door || passage.crossed)) continue
+      camera.getWorldDirection(direction)
+      gate.through =
+        (camera.position.z - door.z) * sign > 0 &&
+        direction.z * sign < 0 &&
+        (!!passage || !state || doorOpen(door, state))
       if (!gate.through) continue
+      if (door.stage !== undefined) {
+        showRim = passage.returning && passage.travel > -depth.boards
+        surface.scale.x = passage.returning ? rim.open(passage) : 1
+        if (!surface.scale.x) {
+          gate.through = false
+          continue
+        }
+      }
       const other = beyond(door, current)
+      const eye = door.offset ? translated(camera, door.offset) : camera
+      view.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)
       const refresh =
         passage ||
         gate.cached !== other ||
@@ -70,7 +236,7 @@ export function createPortal(scene, groups, traveller, backdrops, doors) {
       gate.cached = other
       gate.lastView.copy(view)
       gate.refreshAt = time + 0.18
-      show(other)
+      show(other, eye)
       target.setSize(size.x, size.y)
       target.scissorTest = camera.isOrthographicCamera === true
       if (target.scissorTest) {
@@ -90,14 +256,28 @@ export function createPortal(scene, groups, traveller, backdrops, doors) {
       // A cached preview must never retain a moving cat or its shadows.
       // During a crossing both passes are refreshed on every frame.
       traveller.visible = !!passage
+      if (door.offset) traveller.position.fromArray(door.offset)
       renderer.setRenderTarget(target)
-      renderer.render(scene, camera)
+      renderer.render(scene, eye)
       renderer.setRenderTarget(null)
       traveller.visible = true
+      if (door.offset) traveller.position.set(0, 0, 0)
     }
-    show(current)
+    if (house && current === 'cube' && !title) {
+      const arriving = passage?.door.back === 'cube' && !passage.returning
+      if (!arriving) {
+        const taken = gates.some((gate) => gate.through && gate.door.stage !== undefined)
+        const panes = stages(renderer, camera, time, taken)
+        house.reveal.value = smooth(state?.cubeReveal ?? 1)
+        for (const { pane } of panes) pane.visible = true
+      }
+    }
+    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    show(current, camera)
+    if (rim) rim.frame.visible = showRim
     for (const gate of gates) gate.surface.visible = gate.through
     renderer.render(scene, camera)
+    if (crossing) traveller.position.set(0, 0, 0)
   }
   return {
     draw,
@@ -108,11 +288,16 @@ export function createPortal(scene, groups, traveller, backdrops, doors) {
 }
 
 export function followThrough(passage, angle, basePitch) {
-  const { travel, time, returning, exit } = passage
+  const { travel, time, returning, exit, door } = passage
+  // The camera comes to rest on the opening view of the world it enters.
+  const { view = 0, camera } = worlds[returning ? door.front : door.back]
+  const home = angleFor(view)
+  const rest = (camera?.elevation ?? elevation) + (view === 2 ? camera?.rearTilt ?? rearTilt : 0)
   const axis = returning ? Math.PI : 0
   const delta = Math.atan2(Math.sin(angle - axis), Math.cos(angle - axis))
-  const enter =
-    smooth(clamp(returning ? (travel + 6) / 4 : (travel + 4.5) / 4.5)) * smooth(clamp(time / 1.75))
+  const leavingStage = returning && door.stage !== undefined
+  const approach = returning ? (travel + 6) / (leavingStage ? 6 - depth.boards : 4) : (travel + 4.5) / 4.5
+  const enter = smooth(clamp(approach)) * smooth(clamp(time / (leavingStage ? returnTurn : 1.75)))
   const orbit = smooth(clamp(exit / 0.68))
   const release = smooth(clamp((exit - 0.48) / 0.52))
   const lift = returning ? smooth(clamp((travel + 0.35) / 2)) : 0
@@ -120,10 +305,10 @@ export function followThrough(passage, angle, basePitch) {
     approach: enter * (1 - release),
     lift,
     orbit,
-    yaw: axis + delta * (1 - enter) + (angleFor(0) - axis) * orbit,
+    yaw: axis + delta * (1 - enter) + (home - axis) * orbit,
     pitch: T.MathUtils.lerp(
       T.MathUtils.lerp(basePitch, 0.16, enter) + 0.65 * lift,
-      elevation,
+      rest,
       orbit
     ),
   }

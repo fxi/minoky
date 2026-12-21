@@ -7,6 +7,9 @@ import { buildSanctuary } from './sanctuary.js'
 import { buildAqueducts } from './aqueducts.js'
 import { buildMausoleum } from './mausoleum.js'
 import { buildLagoon } from './lagoon.js'
+import { buildCube, buildStage, buildVoid, stageSky } from './rubik.js'
+import { inner } from './cube.js'
+import { mirrorX } from './frost.js'
 import { createPortal } from './portal.js'
 import { doors } from './worlds.js'
 import { origin } from './taj.js'
@@ -16,10 +19,11 @@ export async function createStage() {
     city = new T.Group(),
     cloister = new T.Group(),
     taj = new T.Group(),
+    cube = new T.Group(),
     traveller = new T.Group()
   const sun = new T.DirectionalLight(0xe4eeff, 1.9)
   sun.position.set(3, 5, -2)
-  scene.add(city, cloister, taj, traveller, sun, new T.HemisphereLight(0xedf4ff, 0x2d3f66, 1.65))
+  scene.add(city, cloister, taj, cube, traveller, sun, new T.HemisphereLight(0xedf4ff, 0x2d3f66, 1.65))
   const loader = new T.TextureLoader()
   const [concrete, oxide] = await Promise.all(
     ['charbon', 'oxyde'].map(async (name) => {
@@ -33,7 +37,18 @@ export async function createStage() {
   const mechanism = buildComplex(city, concrete, oxide)
   const sanctuary = buildSanctuary(cloister)
   const mausoleum = buildMausoleum(taj, sanctuary.stoneTex)
-  const groups = { ascent: city, cloister, taj }
+  const frame = buildCube(cube, sanctuary.stoneTex)
+  const groups = { ascent: city, cloister, taj, cube }
+  const skies = {}
+  const sets = []
+  for (const world of inner) {
+    const group = (groups[world] = new T.Group())
+    sets.push(buildStage(group, world, sanctuary.stoneTex))
+    group.visible = false
+    scene.add(group)
+    const sky = stageSky(world)
+    skies[world] = () => sky
+  }
   const portal = createPortal(
     scene,
     groups,
@@ -42,10 +57,13 @@ export async function createStage() {
       ascent: buildShafts(concrete),
       cloister: buildAqueducts(sanctuary.stoneTex),
       taj: buildLagoon(sanctuary.stoneTex),
+      cube: buildVoid(sanctuary.stoneTex),
+      ...skies,
     },
-    doors
+    doors,
+    frame.theatre
   )
-  cloister.visible = taj.visible = false
+  cloister.visible = taj.visible = cube.visible = false
 
   const shadow = flat(glowMap, 1.46, 0.85, 0x0b1224)
   shadow.scale.x = 0.62
@@ -62,11 +80,13 @@ export async function createStage() {
     traveller.add(pad)
     return pad
   })
-  // Shadows are midnight blue on the dark concrete and plum on the pastel.
+  // Shadows are midnight blue on the dark concrete, plum on the pastel and
+  // slate under the overcast sky.
   const shades = [shadow, cast, ...contacts].map(({ material }) => ({
     material,
     night: material.color.clone(),
     dawn: new T.Color(0x4a3a68),
+    noon: new T.Color(0x3b4052),
   }))
   // Over the water Minoky has a twin: every part of her drawn again,
   // mirrored in the surface. When she walks in the reflection, the twin
@@ -75,6 +95,7 @@ export async function createStage() {
   echo.visible = false
   traveller.add(echo)
   const mirror = new T.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * origin[1], 0)
+  const ice = new T.Matrix4()
   const [tajDoor] = doors.filter((door) => door.back === 'taj')
   let twins
   function reflect(cat, parts, state) {
@@ -85,28 +106,33 @@ export async function createStage() {
       return { part, twin }
     })
     const crossing = state.passage?.door === tajDoor
-    echo.visible = (state.world === 'taj' || crossing) && cat.position.z < tajDoor.z
+    // In winter the mirror stands upright and moves.
+    const upright = state.world === 'winter' && !state.passage
+    echo.visible = upright || ((state.world === 'taj' || crossing) && cat.position.z < tajDoor.z)
     if (!echo.visible) return
+    const glass = upright ? ice.makeScale(-1, 1, 1).setPosition(2 * mirrorX(state.mechanism), 0, 0) : mirror
     cat.updateWorldMatrix(true, true)
     for (const { part, twin } of twins) {
       twin.visible = part.visible
-      twin.matrix.multiplyMatrices(mirror, part.matrixWorld)
+      twin.matrix.multiplyMatrices(glass, part.matrixWorld)
     }
   }
   const shadowUp = new T.Vector3()
   const flatAlign = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2)
 
   const light = (world) => Number(world !== 'ascent')
-  function animate(time, state, { scene: cat, paws, parts }, pose) {
+  function animate(time, state, { scene: cat, paws, parts }, pose, camera) {
     mechanism(time, state)
     if (!state.preview) {
       sanctuary.update(time, state)
       mausoleum.update(time, state)
+      frame.update(time, state)
+      if (state.mechanism) for (const set of sets) set.update(state)
     }
     if (state.world !== 'ascent') groups[state.world].updateMatrixWorld()
     if (parts) reflect(cat, parts, state)
-    for (const { material, night, dawn } of shades)
-      material.color.copy(state.world === 'taj' ? dawn : night)
+    for (const { material, night, dawn, noon } of shades)
+      material.color.copy(state.world === 'taj' ? dawn : state.world in skies || state.world === 'cube' ? noon : night)
     shadowUp.set(0, 1, 0).applyQuaternion(cat.quaternion)
     shadow.position.copy(cat.position).addScaledVector(shadowUp, 0.029)
     shadow.quaternion.copy(cat.quaternion).multiply(flatAlign)

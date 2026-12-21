@@ -1,26 +1,33 @@
-import { clamp, smooth, steps } from './level.js'
+import { clamp, smooth, steps, turn, viewFor } from './level.js'
 import { makeTrack, flatPose, settle } from './gait.js'
 import { initialCloister, canTurnCrank, endingDuration } from './cloister.js'
 import { initialTaj, canMoveLift, lightPath } from './taj.js'
 import { journey } from './navigation.js'
-import { worlds, doorAt, beyond } from './worlds.js'
+import { worlds, doorAt, doorOpen, beyond } from './worlds.js'
+import { facingOf } from './tread.js'
+import { axes, depth, initialCube, open, returnTurn, seal, sealed, turned, unlocked } from './cube.js'
+import { initialWinter, canSlidePane, onPlate } from './winter.js'
 
 export function createMotion(cat, stage, sound, level = 'ascent') {
   // Entering a later level directly leaves the way back open.
   const mechanism = {
     ...initialCloister(),
     ...initialTaj(),
+    ...initialCube(),
+    ...initialWinter(),
     ...(level === 'taj' ? { crank: 2 } : {}),
+    ...(level === 'cube' ? { crank: 2, lamp: 2 } : {}),
   }
   const state = {
     world: level,
     mechanism,
     rest: null,
     node: worlds[level].start,
-    view: 0,
+    view: worlds[level].view ?? 0,
     fold: level === 'ascent' ? 0 : 1,
     completed: false,
     ending: 0,
+    cubeReveal: 1,
     passage: null,
   }
   const pos = cat.scene.position
@@ -37,7 +44,9 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     return false
   }
   function checkGoal() {
-    if (state.world === 'taj' && state.node === 'tomb' && !state.ending && !state.completed) {
+    const goal = worlds[state.world].goal
+    const there = typeof goal === 'function' ? goal(state) : goal === state.node
+    if (there && !state.ending && !state.completed) {
       state.ending = 0.001
       sound.chord([261.63, 392, 523.25, 659.25, 783.99])
     }
@@ -79,7 +88,54 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       ...stop('span', () => !canMoveLift(occupied()), { 1: [233.08, 349.23, 466.16] }),
     },
     lamp: { world: 'taj', ...stop('lamp', () => false, {}) },
+    // The mirror of the winter stage slides between three stops.
+    pane: {
+      world: 'winter',
+      ...stop('pane', () => !canSlidePane(occupied()), {
+        1: [220, 329.63, 493.88],
+        2: [246.94, 369.99, 493.88, 739.99],
+      }),
+    },
   }
+  // Each grip turns the die a quarter at a time about one of its axes. The
+  // turn in progress is kept apart from the orientation it is added to.
+  axes.forEach((kind, i) => {
+    const notes = [130.81, 196, 261.63].map((n) => n * [1, 9 / 8, 5 / 4][i])
+    drives[kind] = {
+      world: 'cube',
+      get: () => mechanism[kind],
+      set: (value) => (mechanism[kind] = value),
+      units: 1,
+      teeth: 4,
+      glide: 0.62,
+      locked: () => false,
+      tick: () => sound.stoneClick?.(),
+      settle(end) {
+        mechanism.die = turned(mechanism.die, kind, end)
+        mechanism[kind] = 0
+      },
+      // A stage that arrives the right way up answers with a higher chord.
+      latch: () => sound.chord(open(mechanism) < 0 ? notes : notes.map((n) => n * 1.5)),
+    }
+  })
+  // The seal of a stage only moves under Minoky's eyes: she has to stand
+  // on the plate in front of it. The fifth one rings the whole chord.
+  sealed.forEach((world, i) => {
+    const key = seal(world)
+    drives[key] = {
+      world,
+      get: () => mechanism[key],
+      set: (value) => (mechanism[key] = clamp(value)),
+      units: 1,
+      teeth: 6,
+      locked: () => !!state.rest || !onPlate(state.node),
+      tick: () => sound.stoneClick?.(),
+      latch: (end) =>
+        end && unlocked(mechanism)
+          ? sound.chord([261.63, 329.63, 392, 523.25, 659.25])
+          : sound.note(end ? 261.63 * [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3][i] : 196, 0.6),
+    }
+  })
   // A drag is always measured from the original position. Reversing the
   // hand retraces the exact same steps, bridge rotation and stone gears.
   function engage(kind) {
@@ -97,20 +153,28 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     const tooth = Math.round(drive.get() * drive.teeth)
     if (tooth !== Math.round(previous * drive.teeth)) drive.tick(tooth)
   }
-  function release(cancel = false) {
+  function release(cancel = false, step = false) {
     if (!drive) return
     const d = drive
     drive = null
     const start = d.get()
-    const end = cancel ? d.start : Math.round(start * d.units) / d.units || 0
+    const end = cancel
+      ? d.start
+      : step
+        ? d.start + (step === true ? 1 : step)
+        : Math.round(start * d.units) / d.units || 0
     function latch() {
       d.set(end)
+      d.settle?.(end)
       if (cancel || end === d.start) return
       d.latch(end)
       checkGoal()
     }
     if (cancel || Math.abs(end - start) < 0.0001) latch()
-    else animate(0.16, (t) => d.set(start + (end - start) * t), latch)
+    else {
+      const time = d.glide ? Math.max(0.16, d.glide * Math.abs(end - start)) : 0.16
+      animate(time, (t) => d.set(start + (end - start) * t), latch)
+    }
   }
   function tap(target) {
     if (busy()) return false
@@ -125,22 +189,33 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     goal = target
     sound.note(440, 0.8, 0.038)
     // A doorway continues on to the first node of the world behind it.
-    const door = typeof goal === 'string' && doorAt(state.world, goal)
+    const way = typeof goal === 'string' && doorAt(state.world, goal)
+    const door = way && doorOpen(way, state) && way
     if (door) {
       const other = beyond(door, state.world)
       nodes.beyond = worlds[other].points[door.arrive[other]]
-      path.push({ from: goal, to: 'beyond' })
+      if (door.offset) nodes.beyond = nodes.beyond.map((v, i) => v - door.offset[i])
+      path.push({ from: goal, to: 'beyond', up: [0, 1, 0] })
     }
-    track = makeTrack(path, pose.yaw, nodes)
+    const build = worlds[state.world].track
+    track = build ? build(path, facingOf(pose), nodes) : makeTrack(path, pose.yaw, nodes)
     distance = -settle
     if (door) {
       const walk = Math.abs(nodes.beyond[2] - nodes[goal][2])
+      const returning = door.back === state.world
+      // Even from a standing start on the last slab, give the camera time
+      // to swing behind Minoky before the seam begins to open.
+      if (returning && door.stage !== undefined)
+        distance = Math.min(distance, track.length - walk - depth.boards - 1.72 * returnTurn)
       state.passage = {
         time: 0,
         door,
-        returning: door.back === state.world,
+        returning,
+        crossed: false,
         travel: distance - track.length + walk,
         beyond: walk,
+        // The portal plane can be inset from the walking threshold.
+        depth: Math.abs(nodes.beyond[2] - door.z),
         exit: 0,
       }
     }
@@ -175,6 +250,10 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       state.world = beyond(passage.door, state.world)
       state.node = passage.door.arrive[state.world]
       points = worlds[state.world].points
+      if (passage.door.offset) {
+        pose.position = points[state.node].slice()
+        pos.set(...pose.position)
+      }
     } else if (typeof goal === 'string') state.node = goal
     else {
       state.node = null
@@ -183,6 +262,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     checkGoal()
   }
   function update(dt, time, angle) {
+    if (state.cubeReveal < 1) state.cubeReveal = clamp(state.cubeReveal + dt / 0.6)
     if (animation) {
       const a = animation
       a.time += dt
@@ -202,8 +282,9 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     else if (state.passage) {
       state.passage.exit = clamp(state.passage.exit + dt / 2.65)
       if (state.passage.exit === 1) {
+        if (state.passage.door.back === 'cube' && !state.passage.returning) state.cubeReveal = 0
         state.passage = null
-        state.view = 0
+        state.view = worlds[state.world].view ?? 0
       }
     }
     // The tomb answers the lantern the moment its light arrives or is cut.

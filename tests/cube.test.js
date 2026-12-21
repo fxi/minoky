@@ -1,0 +1,371 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Group, OrthographicCamera, PerspectiveCamera, Scene, Vector2, Vector3 } from 'three'
+import { angleFor, findPath, places, radius, rise, sightline, steps, treadDepth } from '../src/level.js'
+import { location, pickPath } from '../src/navigation.js'
+import { twin } from '../src/winter.js'
+import { cubePoints, cubeEdges, initialCube, stages, facing, open, turned, apply, gate, start, axes, grips, seal, sealed, unlocked, die } from '../src/cube.js'
+import { cubeControls, cubePick } from '../src/gyro.js'
+import { createMotion } from '../src/motion.js'
+import { createPortal } from '../src/portal.js'
+import { doors, worlds } from '../src/worlds.js'
+import { tajPoints } from '../src/taj.js'
+
+const noop = () => {}
+const near = (a, b) => assert.ok(new Vector3(...a).distanceTo(new Vector3(...b)) < 1e-8, a + ' is ' + b)
+function eye(view) {
+  const a = angleFor(view)
+  return new Vector3(Math.sign(Math.sin(a)), 1, Math.sign(Math.cos(a))).normalize()
+}
+function projection(view, px = 20) {
+  const a = angleFor(view)
+  const x = new Vector3(Math.cos(a), 0, -Math.sin(a))
+  const y = new Vector3().crossVectors(eye(view), x)
+  return (point) => {
+    const p = new Vector3(...point)
+    return new Vector2(px * p.dot(x), -px * p.dot(y))
+  }
+}
+
+function setup() {
+  const cat = { scene: { position: new Vector3() }, refuse: noop, update: noop, look: noop }
+  const motion = createMotion(cat, {}, { note: noop, chord: noop, stoneClick: noop }, 'cube')
+  const { state } = motion
+  const pos = cat.scene.position
+  let frame = 0
+  const tick = () => motion.update(1 / 60, ++frame / 60, angleFor(state.view))
+  function walk(slot) {
+    assert.ok(motion.tap(slot), state.node + ' to ' + slot)
+    // The stages are seen with the ordinary camera.
+    const axis = state.world === 'cube' ? eye(state.view) : new Vector3(...sightline(state.view))
+    for (let i = 0; motion.walking && i < 3000; i++) {
+      const before = pos.clone()
+      const world = state.world
+      tick()
+      if (world !== state.world) break
+      assert.ok(before.sub(pos).projectOnPlane(axis).length() < 0.05, 'no visible jump')
+    }
+    assert.equal(motion.walking, false)
+    const end = location(state.rest ?? state.node, worlds[state.world].points)
+    assert.ok(pos.distanceTo(new Vector3(...end)) < 1e-7)
+    if (state.passage) for (let i = 0; i < 180; i++) tick()
+  }
+  function swing(key, quarters) {
+    assert.ok(motion.engage(key))
+    motion.drag(quarters)
+    motion.release()
+    for (let i = 0; i < 90; i++) tick()
+  }
+  return { motion, state, pos, tick, walk, swing }
+}
+
+// Every orientation of the die that the two wheels can reach.
+function orientations() {
+  const seen = new Map([[initialCube().die.join(), { pose: initialCube().die, moves: 0 }]])
+  const queue = [...seen.values()]
+  for (const { pose, moves } of queue)
+    for (const kind of axes)
+      for (const quarters of [1, -1]) {
+        const next = turned(pose, kind, quarters)
+        if (seen.has(next.join())) continue
+        const entry = { pose: next, moves: moves + 1 }
+        seen.set(next.join(), entry)
+        queue.push(entry)
+      }
+  return queue
+}
+
+test('the grips reach all twenty-four orientations of the die', () => {
+  const all = orientations()
+  assert.equal(all.length, 24)
+  for (const { pose } of all) {
+    // A rotation: every face keeps its length and one face looks at the quay.
+    for (const { normal, up } of stages) {
+      assert.equal(Math.hypot(...apply(pose, normal)), 1)
+      assert.equal(apply(pose, normal).reduce((sum, v, i) => sum + v * apply(pose, up)[i], 0), 0)
+    }
+    assert.ok(facing(pose).index >= 0)
+    assert.deepEqual(turned(turned(pose, 'spin', 1), 'spin', -1), pose)
+    assert.deepEqual(turned(pose, 'tip', 4), pose)
+  }
+})
+
+test('every stage can face the quay the right way up, and four ways that are not', () => {
+  const all = orientations()
+  stages.forEach((stage, index) => {
+    const front = all.filter(({ pose }) => facing(pose).index === index)
+    assert.equal(front.length, 4)
+    assert.equal(front.filter(({ pose }) => facing(pose).upright).length, 1)
+  })
+  // The sky and the ground need more than one move.
+  const least = (index) =>
+    Math.min(...all.filter(({ pose }) => open({ ...initialCube(), die: pose }) === index).map((o) => o.moves))
+  assert.deepEqual(stages.map((_, index) => least(index)), [0, 1, 2, 1, 2, 3])
+})
+
+test('the gangway only reaches a stage that is still and upright', () => {
+  for (const { pose } of orientations()) {
+    const { index, upright } = facing(pose)
+    for (const [spin, tip, roll] of [[0, 0, 0], [0.5, 0, 0], [0, -0.25, 0], [0, 0, 0.75]]) {
+      const mechanism = { ...initialCube(), die: pose, spin, tip, roll }
+      const edges = cubeEdges(0, mechanism)
+      const way = findPath(start, 'stage' + index, edges)
+      assert.equal(!!way, upright && !spin && !tip && !roll)
+      for (let other = 0; other < 6; other++)
+        if (other !== index) assert.equal(findPath(start, 'stage' + other, edges), null)
+    }
+  }
+})
+
+test('every face has four grips, and a grip moves with the die under the finger', () => {
+  assert.equal(grips.length, 24)
+  const centre = new Vector3(...cubePoints.stage0).add(new Vector3(0, die.opening / 2, -die.size / 2))
+  for (const grip of grips) {
+    // On the surface of the die, turning about the axis along its edge.
+    const at = new Vector3(...grip.at(0)).sub(centre)
+    assert.ok(Math.abs(Math.max(...at.toArray().map(Math.abs)) - die.size / 2) < 1e-9)
+    for (const value of [-1, -0.5, 0.25, 1]) {
+      const pose = turned(initialCube().die, grip.kind, Math.sign(value))
+      const moved = new Vector3(...grip.at(value)).sub(centre)
+      assert.ok(Math.abs(moved.length() - at.length()) < 1e-9)
+      if (Number.isInteger(value)) near(moved.toArray(), apply(pose, at.toArray()))
+    }
+    // A tap pulls it across its own face.
+    const pulled = new Vector3(...grip.at(grip.step * 0.1)).sub(centre).sub(at)
+    assert.ok(pulled.dot(new Vector3(...grip.lip)) < 0)
+  }
+  for (const control of cubeControls)
+    for (const direction of [-1, 1])
+      for (let view = 0; view < 4; view++) {
+        if (!control.shown({ view })) continue
+        const project = projection(view)
+        const { x, y } = project(control.at(0))
+        const pull = control.measure({ project, x, y })
+        for (let n = 1; n <= 8; n++) {
+          const quarters = (direction * n) / 8
+          const p = project(control.at(quarters))
+          assert.ok(Math.abs(pull(p.x, p.y) - quarters) < 1e-8)
+        }
+      }
+})
+
+test('only the grips on the faces in view can be held, and never the one under the sill', () => {
+  for (let view = 0; view < 4; view++) {
+    const shown = cubeControls.filter((control) => control.shown({ view }))
+    assert.equal(shown.length, view < 2 ? 11 : 12)
+    const kinds = new Set(shown.map((control) => control.kind))
+    assert.deepEqual([...kinds].sort(), ['roll', 'spin', 'tip'])
+  }
+})
+
+test('the stage and the apron can be tapped without catching a grip', () => {
+  for (const px of [14, 19, 27, 45])
+    for (const view of [0, 1]) {
+      const project = projection(view, px)
+      const state = { view, node: start, mechanism: initialCube() }
+      const [x, y, z] = cubePoints.stage0
+      for (const [target, point] of [
+        ['stage0', [x, y + 0.5, z]],
+        ['stage0', [x, y + 2.2, z]],
+        ['apron', cubePoints.apron],
+        ['landing', cubePoints.landing],
+      ]) {
+        const p = project(point)
+        for (const control of cubeControls) {
+          if (!control.shown(state)) continue
+          const grip = project(control.at(0))
+          assert.ok(grip.distanceTo(p) > Math.max(control.reach[0], px * control.reach[1]), target + ' at ' + px)
+        }
+        assert.equal(cubePick(state, project, p, px), target)
+      }
+    }
+})
+
+test('the stair starts at the tomb and every tread can be picked from all four views', () => {
+  const { state, walk } = setup()
+  near(cubePoints.gate, tajPoints.tomb)
+  near(cubePoints.landing, tajPoints.tomb.map((v, i) => i === 2 ? v - 2.7 : v))
+  near(cubePoints.summit, cubePoints.landing.map((v, i) => v + [0, 6, -11.2][i]))
+  const flights = cubeEdges(0, state.mechanism).filter((edge) => edge.stairs)
+  assert.equal(flights.length, 2)
+  for (const edge of flights) {
+    const length = cubePoints[edge.from][2] - cubePoints[edge.to][2]
+    for (let i = 0; i < steps; i++) {
+      const stop = { ...edge, t: (radius + (i + 0.5) * treadDepth) / length }
+      const point = location(stop, cubePoints)
+      assert.ok(Math.abs(point[1] - cubePoints[edge.from][1] - (i + 1) * rise) < 1e-8)
+      for (const view of [0, 1, 2, 3]) {
+        const project = projection(view, 15)
+        const hit = pickPath({ ...state, view }, cubePoints, project, project(point), 15)
+        assert.deepEqual(hit, stop)
+      }
+      if (i === 7) walk(stop)
+    }
+    walk(edge.to)
+  }
+  walk('apron')
+  walk('landing')
+  walk('apron')
+  walk('gate')
+  assert.equal(state.world, 'taj')
+})
+
+test('step on to the stage in front, come back, and be refused a stage on its side', () => {
+  const { motion, state, walk, swing, tick } = setup()
+  walk('stage0')
+  assert.equal(state.world, 'spring')
+  assert.equal(state.node, 'boards')
+  walk('centre')
+  // The wheels belong to the quay.
+  assert.equal(motion.engage('spin'), false)
+  // The seal answers her on its plate, and only there.
+  assert.ok(motion.engage(seal('spring')))
+  motion.drag(1)
+  motion.release()
+  for (let i = 0; i < 30; i++) tick()
+  assert.equal(state.mechanism[seal('spring')], 1)
+  walk('boards')
+  assert.equal(motion.engage(seal('spring')), false)
+  assert.equal(motion.engage(seal('winter')), false)
+  walk('sill')
+  assert.equal(state.world, 'cube')
+  assert.equal(state.node, 'apron')
+  // A tap on the wheel gives a quarter turn and leaves it ready for the next.
+  assert.ok(motion.engage('tip'))
+  motion.release(false, 1)
+  for (let i = 0; i < 90; i++) tick()
+  assert.equal(state.mechanism.tip, 0)
+  assert.deepEqual(facing(state.mechanism.die), { index: 4, upright: false })
+  assert.equal(motion.tap('stage4'), false)
+  // A drag can be cancelled half way.
+  assert.ok(motion.engage('spin'))
+  motion.drag(0.5)
+  assert.equal(motion.tap('landing'), false)
+  motion.release(true)
+  assert.equal(state.mechanism.spin, 0)
+  assert.deepEqual(facing(state.mechanism.die), { index: 4, upright: false })
+  swing('tip', -1)
+  assert.deepEqual(state.mechanism.die, initialCube().die)
+  walk('stage0')
+  assert.equal(state.world, 'spring')
+})
+
+test('five seals open the door at the far end of the sky', () => {
+  const { state, motion, walk, swing, tick } = setup()
+  // The shortest way round to each stage, found over the three axes.
+  function bring(index) {
+    const seen = new Map([[state.mechanism.die.join(), []]])
+    const queue = [state.mechanism.die]
+    for (const pose of queue) {
+      if (open({ ...state.mechanism, die: pose }) === index) {
+        for (const [kind, quarters] of seen.get(pose.join())) swing(kind, quarters)
+        return
+      }
+      for (const kind of axes)
+        for (const quarters of [1, -1]) {
+          const next = turned(pose, kind, quarters)
+          if (seen.has(next.join())) continue
+          seen.set(next.join(), [...seen.get(pose.join()), [kind, quarters]])
+          queue.push(next)
+        }
+    }
+  }
+  const sky = stages.findIndex((stage) => stage.world === 'sky')
+  bring(sky)
+  walk('stage' + sky)
+  assert.equal(state.world, 'sky')
+  walk('centre')
+  assert.equal(motion.tap('exit'), false)
+  walk('sill')
+  for (const world of sealed) {
+    assert.equal(unlocked(state.mechanism), false)
+    const index = stages.findIndex((stage) => stage.world === world)
+    bring(index)
+    walk('stage' + index)
+    assert.equal(state.world, world)
+    if (world === 'winter') {
+      // Through the mirror and back, then down the seam into the reflection.
+      walk('loft')
+      swing('pane', 2)
+      walk(twin(2, 'high'))
+      state.view = 1
+      walk('pierOut')
+      swing('pane', -1)
+      state.view = 3
+      walk(twin(1, 'centre'))
+    } else walk('centre')
+    assert.ok(motion.engage(seal(world)))
+    motion.drag(0.8)
+    motion.release()
+    for (let i = 0; i < 30; i++) tick()
+    assert.equal(state.mechanism[seal(world)], 1)
+    if (world === 'winter') {
+      walk('pierIn')
+      state.view = 1
+      walk('high')
+      state.view = 0
+      swing('pane', 1)
+    }
+    walk('sill')
+    assert.equal(state.world, 'cube')
+  }
+  assert.ok(unlocked(state.mechanism))
+  bring(sky)
+  walk('stage' + sky)
+  walk('exit')
+  assert.equal(state.world, 'ascent')
+  assert.equal(state.node, 'start')
+})
+
+test('a tap on the gate arch picks its threshold, and the gate leads back', () => {
+  const { state, walk } = setup()
+  for (let view = 0; view < 4; view++) {
+    const project = projection(view)
+    const middle = [...cubePoints[gate]]
+    middle[1] += 1.3
+    assert.equal(cubePick({ ...state, view }, project, project(middle), 20), gate)
+  }
+  walk(gate)
+  assert.equal(state.world, 'taj')
+  assert.equal(state.node, 'porch')
+  walk('tomb')
+  assert.equal(state.world, 'cube')
+  assert.equal(state.node, start)
+})
+
+test('the view through the door of the sky is at the first pier, with matching parallax', () => {
+  const door = doors.find((d) => d.front === 'sky')
+  const scene = new Scene()
+  const traveller = new Group()
+  const portal = createPortal(scene, { sky: new Group(), ascent: new Group() }, traveller,
+    { sky: noop, ascent: noop }, [door])
+  const offset = new Vector3(...door.offset)
+  const entry = new Vector3(...worlds.sky.points.exit)
+  const landing = new Vector3(...places.start)
+  assert.ok(entry.clone().add(offset).distanceTo(landing) < 1.6)
+  for (const camera of [new OrthographicCamera(-10, 10, 10, -10), new PerspectiveCamera()]) {
+    camera.position.copy(entry).add(new Vector3(3, 4, 7))
+    camera.lookAt(entry)
+    camera.updateMatrixWorld()
+    let previews = 0
+    const renderer = {
+      getDrawingBufferSize: (s) => s.set(390, 844),
+      setRenderTarget: noop,
+      render(scene, eye) {
+        if (eye === camera) return
+        previews++
+        const pier = landing.clone().project(eye)
+        const projected = landing.clone().sub(offset).project(camera)
+        assert.ok(pier.distanceTo(projected) < 1e-8)
+      },
+    }
+    portal.draw(renderer, camera, null, 1, false, 'sky')
+    assert.equal(previews, 1)
+    assert.deepEqual(traveller.position.toArray(), [0, 0, 0])
+    camera.position.z = door.z - 0.1
+    camera.updateMatrixWorld()
+    portal.draw(renderer, camera, { door, returning: false, travel: 0.5 }, 2, false, 'sky')
+    assert.equal(portal.world, 'ascent')
+    assert.deepEqual(traveller.position.toArray(), [0, 0, 0])
+  }
+})

@@ -136,7 +136,8 @@ test('full walkthrough: into the reflection, across the lift twice over, up the 
   const pos = m.cat.scene.position
   assert.equal(m.state.world, 'taj')
   assert.equal(m.state.node, 'quay')
-  assert.deepEqual(m.state.mechanism, { crank: 2, span: 0, lamp: 0 })
+  const { crank, span, lamp } = m.state.mechanism
+  assert.deepEqual({ crank, span, lamp }, { crank: 2, span: 0, lamp: 0 })
 
   // Above the water the quay leads nowhere.
   for (const goal of ['padE', 'bankW', 'porch', 'tomb', 'shoalE']) assert.equal(m.tap(goal), false)
@@ -209,13 +210,12 @@ test('full walkthrough: into the reflection, across the lift twice over, up the 
   assert.equal(m.state.mechanism.span, 2)
   assert.equal(lightPath(m.state.mechanism).lit, true)
 
+  // The tomb is a doorway: Minoky walks through it onto The Cube.
   assert.equal(m.tap('tomb'), true)
-  m.finishWalk()
-  assert.equal(m.state.node, 'tomb')
-  assert.ok(m.state.ending > 0)
-  m.tick(260)
-  assert.equal(m.state.completed, true)
+  for (let i = 0; m.motion.walking && i < 2400; i++) m.tick(1)
+  assert.equal(m.state.world, 'cube')
   assert.equal(m.state.ending, 0)
+  assert.equal(m.state.completed, false)
 })
 
 test('the east wall mirrors the west one and both stairs can be walked from the top', () => {

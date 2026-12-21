@@ -24,7 +24,8 @@ const levels = [
   { id: 'ascent', name: 'The Ascent' },
   { id: 'cloister', name: 'The Cloister' },
   { id: 'taj', name: 'The Taj Mahal' },
-  ...Array(7).fill(null),
+  { id: 'cube', name: 'The Cube' },
+  ...Array(6).fill(null),
 ]
 const icons = {
   solved: ['Completed', 'm4 12 5 5L20 6'],
@@ -216,6 +217,7 @@ export function createMenu(sound, { start, resume, suspend, look }) {
     },
     // Walking into a level solves every level before it.
     arrive(id) {
+      if (current === 'cube' && id === 'ascent') solve(current)
       current = id
       world.dataset.scene = current
       for (const level of levels) {

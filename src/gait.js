@@ -108,8 +108,9 @@ export function makeTrack(path, facing, points = places) {
         if (Math.abs(s - next.start) >= bend) continue
         const u = (s - next.start + bend) / (2 * bend)
         const node = points[next.edge.from]
-        p.x = node[0] - offset[0] + bend * (next.dx * u * u - prev.dx * (1 - u) ** 2)
-        p.z = node[2] - offset[2] + bend * (next.dz * u * u - prev.dz * (1 - u) ** 2)
+        // The node is on the far bank when the bend falls on a seam.
+        p.x = node[0] - next.offset[0] + bend * (next.dx * u * u - prev.dx * (1 - u) ** 2)
+        p.z = node[2] - next.offset[2] + bend * (next.dz * u * u - prev.dz * (1 - u) ** 2)
         p.yaw = Math.atan2(-mix(prev.dx, next.dx, u), -mix(prev.dz, next.dz, u))
       }
     }
