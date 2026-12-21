@@ -40,7 +40,7 @@ Operate any visible handle as soon as Minoky stops walking. A grip that would mo
 - **The Ascent** — Pull the metal grip down to unfold the stairs. Push it up to retract them.
 - **The Cloister** — Drag the ball on the drum to one of three stops. The beam and the sliding stairs share the same handle.
 - **The Taj Mahal** — Drag the ball on the tall mast to raise or lower the mint lift. Minoky can ride on the upper deck or on the underside of its reflection. Line up the middle stop to board or leave. Drag the lantern to aim the ray.
-- **The Cube** — Tap the three brass bars on a grip for a quarter turn, or drag them in either direction. Bring a stage upright in front of the terrace. When the gangway extends, tap the opening to enter. Each lit dot above a grip records a seal. Sky displays all five.
+- **The Cube** — Tap the three graphite ribs on a grip for a quarter turn, or drag them in either direction. Bring a stage upright in front of the terrace. When the gangway extends, tap the opening to enter. Each lit dot above a grip records a seal. Sky displays all five.
 - **Inside a stage** — Tap the red stripe at the entrance to leave. As Minoky reaches the last slab, the same opening reveals the terrace.
 - **Winter** — Turn the camera until two rust-red edges meet in a fine white line. Tap beyond the join to cross it. The upper handle unfolds the stairs. The submerged handle turns the wheel. Drag either handle or tap it to move one stop at a time.
 

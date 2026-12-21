@@ -9,15 +9,14 @@ import { buildWinter, winterBackdrop } from './frost.js'
 import { origin, local, die, lipAt, apron, stages, open, depth, axes, seal, sealed, sealKnob, unlocked } from './cube.js'
 
 // Lit, shaded and upper faces of the theatre stone.
-const beton = ['#d9cabc', '#675e5e', '#f6eade']
-const deep = ['#9c9084', '#393439', '#c9beb1']
-// Faces Minoky walks on stay pale even where they turn away from the light.
-const walk = ['#f4efe3', '#e2ddd2', '#fcf9f1']
-const ink = ['#343849', '#2a2d3c', '#3d4155']
-const rouge = ['#d04a33', '#96302a', '#e06a4c']
-const jaune = ['#f0bb2e', '#b98420', '#ffd75a']
-export const haze = '#c3b5a9'
-const sink = new T.Color('#766e6d')
+const beton = ['#a79f95', '#4e4949', '#c9c4bd']
+const deep = ['#817a75', '#343237', '#a59e98']
+const paving = ['#aba39e', '#716c69', '#c8c4bf']
+const graphite = ['#464442', '#1f1f23', '#585757']
+const oxide = ['#884435', '#4a2926', '#a25740']
+const steel = ['#999694', '#4a4849', '#cecdca']
+export const haze = '#b7b0aa'
+const sink = new T.Color('#686669')
 const fathom = 46
 
 // Everything below the quay dissolves into the haze.
@@ -71,18 +70,18 @@ function faceFrame({ normal, up }, reach) {
 function buildFaces(cage) {
   const half = die.size / 2, sill = die.opening / 2
   const concrete = boardMarks()
-  const body = cast(concrete, ['#e6d7c5', '#827772', '#f7ede0'], 1 / 4)
-  const iron = cast(concrete, ['#524943', '#241f20', '#69605a'], 1 / 3)
-  const rust = cast(null, rouge)
-  const brass = cast(null, ['#edaa49', '#c57e2c', '#ffda84'])
-  const bed = cast(null, ['#281f1c', '#100e10', '#342b2a'])
+  const body = cast(concrete, beton, 1 / 4)
+  const iron = cast(null, graphite)
+  const rust = cast(null, oxide)
+  const edge = cast(null, steel)
+  const bed = cast(null, ['#212021', '#101013', '#2c2a2c'])
   const pigments = {
-    winter: ['#e8e5df', '#9cadb4', '#fffaf2'],
-    spring: ['#809042', '#405337', '#a6ac5d'],
-    summer: ['#378397', '#174861', '#74b4b9'],
-    autumn: ['#b04a22', '#782913', '#ce6938'],
-    ground: ['#a5734c', '#714529', '#cd9666'],
-    sky: ['#fff8f1', '#c3d0dd', '#ffffff'],
+    winter: ['#5d6971', '#374046', '#87959a'],
+    spring: ['#606850', '#414738', '#87917b'],
+    summer: ['#e1d3bd', '#9b9182', '#eee3d2'],
+    autumn: oxide,
+    ground: ['#795744', '#48382f', '#977560'],
+    sky: ['#ebeae3', '#b5b6ba', '#fcfcf8'],
   }
   const batches = new Map()
   const lights = []
@@ -104,9 +103,13 @@ function buildFaces(cage) {
       holes.push(opening(x * lipAt, y * lipAt, x ? 0.56 : 1.38, y ? 0.56 : 1.38, 0.15))
       bar(bed, x * lipAt, y * lipAt, half - 0.14, x ? 0.59 : 1.4, y ? 0.59 : 1.4, 0.04)
       for (const i of [-1, 0, 1]) {
-        const rod = new T.CylinderGeometry(0.048, 0.048, 1.09, 10)
+        // Three milled ridges sit just inside the cut. The worn edge
+        // catches light even on the unlit side of the rotating die.
+        const rod = new T.CylinderGeometry(0.065, 0.065, 1.1, 12)
+        const a = x * (lipAt + i * 0.157), b = y * (lipAt + i * 0.157)
         if (y) rod.rotateZ(Math.PI / 2)
-        set(rod, brass, x * (lipAt + i * 0.157), y * (lipAt + i * 0.157), half - 0.004)
+        set(rod, iron, a, b, half - 0.043)
+        bar(edge, a, b, half + 0.022, x ? 0.036 : 1.05, y ? 0.036 : 1.05, 0.006)
       }
     }
     // Mitre the outside edges so neighbouring masks meet at a fine seam.
@@ -118,15 +121,14 @@ function buildFaces(cage) {
     }
     set(mask, body, 0, 0, half - inset / 2)
     for (const sign of [-1, 1]) {
-      // A dark arris, a vermilion reveal and one inlaid course per world.
-      const jamb = sign * (sill + 0.04)
-      bar(rust, jamb, 0, half - inset / 2, 0.08, die.opening, inset)
-      bar(rust, 0, jamb, half - inset / 2, die.opening + 0.16, 0.08, inset)
-      bar(iron, sign * 3.84, 0, half + 0.018, 0.28, 7.96, 0.04)
-      bar(iron, 0, sign * 3.84, half + 0.018, 7.4, 0.28, 0.04)
-      bar(pigment, sign * 3.57, 0, half + 0.012, 0.06, 7.2, 0.03)
-      bar(pigment, 0, sign * 3.57, half + 0.012, 7.08, 0.06, 0.03)
-      for (const side of [-1, 1]) disc(brass, side * 3.84, sign * 3.84, 0.052, half + 0.045)
+      // A narrow return inside the opening keeps the edges legible at
+      // grazing angles. Let the formwork run up to the outside seam.
+      for (const [mat, z, thickness] of [[iron, half - 0.12, 0.24], [rust, half - 0.27, 0.06]]) {
+        bar(mat, sign * (sill + 0.04), 0, z, 0.08, die.opening, thickness)
+        bar(mat, 0, sign * (sill + 0.04), z, die.opening + 0.16, 0.08, thickness)
+      }
+      bar(iron, sign * 3.966, 0, half, 0.058, 7.986, 0.012)
+      bar(iron, 0, sign * 3.966, half, 7.87, 0.058, 0.012)
     }
 
     // The lintel is always at the top when a stage is upright.
@@ -134,22 +136,23 @@ function buildFaces(cage) {
     for (const side of [-1, 1]) {
       const x = side * 2.86
       if (world === 'winter') {
-        bar(iron, x, 2.98, top, 1.02, 0.29, 0.09)
-        for (let i = -2; i <= 2; i++)
-          set(new T.ConeGeometry(0.082, i % 2 ? 0.34 : 0.58, 6).rotateZ(Math.PI), pigment, x + i * 0.17, 2.76, top + 0.07)
+        for (let i = -2; i <= 2; i++) {
+          const h = [0.33, 0.57, 0.86, 0.57, 0.33][i + 2]
+          bar(pigment, x + i * 0.152, 3.24 - h / 2, top, 0.084, h, 0.1)
+        }
       } else if (world === 'sky') {
-        set(new T.TorusGeometry(0.45, 0.073, 6, 32), pigment, x, 2.87, top)
+        set(new T.TorusGeometry(0.41, 0.064, 6, 32), pigment, x, 2.87, top)
       } else if (world === 'spring') {
-        for (const r of [0.56, 0.82])
-          set(new T.TorusGeometry(r, 0.06, 6, 20, Math.PI / 2).rotateZ(side < 0 ? Math.PI / 2 : 0),
+        for (const r of [0.52, 0.78])
+          set(new T.TorusGeometry(r, 0.062, 6, 20, Math.PI / 2).rotateZ(side < 0 ? Math.PI / 2 : 0),
             pigment, side * 2.36, 2.36, top)
       } else if (world === 'ground') {
         for (let i = 0; i < 4; i++)
-          bar(pigment, x, 2.48 + i * 0.24, top, 1.04 - 0.19 * i, 0.18, 0.075)
+          bar(pigment, x, 2.54 + i * 0.21, top, 1.04 - 0.19 * i, 0.155, 0.1)
       } else {
         const summer = world === 'summer'
         for (let i = -2; i <= 2; i++)
-          bar(pigment, x + i * 0.21, 2.86, top, summer ? 0.074 : 0.165, summer ? 0.72 : 0.92 - i * side * 0.14, 0.095)
+          bar(pigment, x + i * 0.21, 2.86, top, summer ? 0.086 : 0.152, summer ? 0.68 : 0.72 - i * side * 0.13, 0.1)
         if (summer) bar(pigment, x, 3.26, top, 1.08, 0.08, 0.105)
       }
     }
@@ -172,7 +175,7 @@ function buildFaces(cage) {
 }
 
 function buildQuay(root, map) {
-  const stone = caster(root, boardMarks(), { shade, brightness: 1.32, tile: 5.2 })
+  const stone = caster(root, boardMarks(), { shade, brightness: 1.24, tile: 4.8 })
   const stepsMap = caster(root, map, { shade, brightness: 1.12, tile: 4.16 })
   const trim = caster(root, null, { shade })
   const [, gy, gz] = local.gate
@@ -195,19 +198,19 @@ function buildQuay(root, map) {
     const arch = new T.Path()
     arch.absarc(z, y, r, 0, Math.PI * 2, true)
     bridge.holes.push(arch)
-    trim.place(ring(r, r - 0.12, 2.19).rotateZ(Math.PI / 2), -1.095, y, z, deep)
+    trim.place(ring(r, r - 0.12, 2.21).rotateZ(Math.PI / 2), -1.105, y, z, graphite)
   }
   stone.place(section(bridge, 2.18, 32), 0, 0, 0, deep)
   stepsMap.block(0, gy - 0.22, (gz + 1.2 + local.landing[2] - radius) / 2,
-    3.55, 0.44, gz + 1.2 - local.landing[2] + radius, walk)
+    3.55, 0.44, gz + 1.2 - local.landing[2] + radius, paving)
   stone.place(hood(2.92, 1.56, 1.68, 0.92), 0, gy, gz, beton)
-  for (const sign of [-1, 1]) trim.place(hood(1.84, 1.57, 1.68, 0.06), 0, gy, gz + sign * 0.49, rouge)
-  trim.block(0, gy + 0.012, gz - 0.56, 1.5, 0.024, 0.06, jaune)
-  stepsMap.block(0, my - 0.22, mz, 3.16, 0.44, radius * 2, walk)
+  for (const sign of [-1, 1]) trim.place(hood(1.84, 1.57, 1.68, 0.06), 0, gy, gz + sign * 0.49, oxide)
+  trim.block(0, gy + 0.012, gz - 0.56, 1.5, 0.024, 0.06, steel)
+  stepsMap.block(0, my - 0.22, mz, 3.16, 0.44, radius * 2, paving)
   for (const [, y, z] of [local.landing, local.middle]) {
     for (let i = 0; i < steps; i++) {
       const lip = z - radius - i * treadDepth
-      stepsMap.block(0, y + (i + 1) * rise - 0.32, lip - treadDepth / 2, 2.19, 0.64, treadDepth, walk)
+      stepsMap.block(0, y + (i + 1) * rise - 0.32, lip - treadDepth / 2, 2.19, 0.64, treadDepth, paving)
     }
     for (const side of [-1, 1]) {
       const x = side * 1.22
@@ -218,29 +221,34 @@ function buildQuay(root, map) {
       cheek.lineTo(-steps * treadDepth, steps * rise - 1.36)
       cheek.closePath()
       stone.place(section(cheek, 0.25), x, y, z - radius, beton)
-      trim.block(x, y - 0.41, z - radius + 0.035, 0.26, 1.02, 0.07, rouge)
-      trim.block(x, y + 0.124, z - radius, 0.26, 0.048, 0.17, jaune)
+      trim.block(x, y - 0.41, z - radius + 0.035, 0.26, 1.02, 0.07, graphite)
+      trim.block(x, y + 0.124, z - radius, 0.26, 0.048, 0.17, steel)
     }
   }
   const length = edge - apron
   const middle = (apron + edge) / 2
   stone.block(0, -0.61, middle, 5.3, 0.78, length, beton)
-  stepsMap.block(0, -0.11, middle, 5.34, 0.22, length, walk)
+  stepsMap.block(0, -0.11, middle, 5.34, 0.22, length, paving)
   for (const side of [-1, 1]) {
     stone.block(2.25 * side, -2.08, middle, 0.8, 2.16, length, deep)
-    trim.block(1.63 * side, 0.008, middle, 0.043, 0.016, length - 0.42, ink)
-    trim.block(1.63 * side, 0.023, apron + 0.68, 0.18, 0.03, 0.28, jaune)
+    trim.block(1.63 * side, 0.008, middle, 0.043, 0.016, length - 0.42, graphite)
+    trim.block(1.63 * side, 0.023, apron + 0.68, 0.18, 0.03, 0.28, oxide)
+    // A pair of combs at the ends of the tracks echo the seven blades.
+    for (let i = 0; i < 7; i++)
+      trim.block(1.92 * side, 0.006, apron + 0.36 + 0.11 * i, 0.26, 0.012, 0.038, graphite)
   }
   // A recessed turntable below the swept volume of the die.
   const z = die.center[2]
   stone.place(ring(5.58, 4.82, fathom - 4.28), 0, -4.28, z, deep)
-  trim.place(ring(5.53, 4.87, 0.15), 0, -4.13, z, ink)
+  trim.place(ring(5.53, 4.87, 0.15), 0, -4.13, z, graphite)
   stone.place(ring(5.6, 4.77, 0.34), 0, -3.79, z, beton)
-  stone.place(drum(4.79, 13, 80), 0, -5.09, z, ink)
+  stone.place(drum(4.79, 13, 80), 0, -5.09, z, graphite)
+  trim.place(ring(5.43, 5.39, 0.02), 0, -3.77, z, graphite)
+  trim.place(ring(4.92, 4.78, 0.14), 0, -3.78, z, graphite)
   for (let i = 0; i < 40; i++) {
     const a = i * Math.PI / 20
-    trim.place(new T.BoxGeometry(i % 5 ? 0.04 : 0.13, 0.02, i % 5 ? 0.25 : 0.6).rotateY(a),
-      5.2 * Math.sin(a), -3.78, z + 5.2 * Math.cos(a), i % 5 ? deep : jaune)
+    trim.place(new T.BoxGeometry(i % 5 ? 0.04 : 0.13, 0.02, i % 5 ? 0.22 : 0.4).rotateY(a),
+      5.15 * Math.sin(a), -3.78, z + 5.15 * Math.cos(a), i % 5 ? graphite : oxide)
   }
   stone.finish()
   stepsMap.finish()
@@ -262,7 +270,7 @@ export function buildCube(root, map) {
   const count = 7, travel = apron - front, pitch = travel / count
   const blades = caster(root, map, { brightness: 1.12 })
   const gangway = Array.from({ length: count }, () =>
-    blades.block(0, -0.4, apron + pitch, 1.36, 0.18, pitch - 0.012, walk, true))
+    blades.block(0, -0.4, apron + pitch, 1.36, 0.18, pitch - 0.012, paving, true))
   const contact = put(root, new T.BoxGeometry(1.32, 0.02, 0.065), new T.MeshBasicMaterial(), 0, 0.012, apron + 0.08)
   let out = 0, last = 0
 
@@ -302,15 +310,18 @@ export function buildCube(root, map) {
         blade.position.z = apron + pitch * (0.5 - t * (i + 1))
         blade.position.y = -0.091 - (1 - t) * (0.24 + 0.19 * i)
       }
-      contact.material.color.setHex(out === 1 ? 0xffcc6a : 0x4f3933)
+      contact.material.color.setHex(out === 1 ? 0xf0f3f3 : 0x333235)
       for (const { lamp, name } of lights)
-        lamp.material.color.setHex(mechanism[seal(name)] === 1 ? 0xffde80 : 0x181416)
+        lamp.material.color.setHex(mechanism[seal(name)] === 1 ? 0xf2f6f8 : 0x19191b)
     },
   }
 }
 
 // One stage of the theatre. All six are built behind the same doorway and
 // reach far beyond the back of the die. The far end fades into its sky.
+const walk = ['#f4efe3', '#e2ddd2', '#fcf9f1']
+const ink = ['#343849', '#2a2d3c', '#3d4155']
+const rouge = ['#d04a33', '#96302a', '#e06a4c']
 const themes = {
   spring: { sky: '#dfe9d6', stone: ['#dfe3d2', '#8e9c92', '#f1f3e6'], accent: ['#9fc98a', '#5f8f6a', '#c4e3a8'], second: ['#f0b9c2', '#b97f92', '#fbd6dc'] },
   summer: { sky: '#f4e2b4', stone: ['#ecd9b0', '#a98a66', '#faeccb'], accent: ['#f0bb2e', '#b98420', '#ffd75a'], second: ['#d9744a', '#9a4a36', '#ec9468'] },
@@ -472,11 +483,11 @@ export function buildVoid(stoneTex) {
   const random = seeded(9173)
   const sky = canvasMap(1536, (ctx, size) => {
     const g = ctx.createLinearGradient(0, 0, 0, size)
-    for (const [y, color] of [[0, '#958278'], [0.26, '#cdbfb2'], [0.47, '#f5e7d4'], [0.88, '#a79995']])
+    for (const [y, color] of [[0, '#827f7e'], [0.26, '#bfb9b3'], [0.47, '#e4dfd9'], [0.88, '#939193']])
       g.addColorStop(y, color)
     ctx.fillStyle = g
     ctx.fillRect(0, 0, size, size)
-    ctx.fillStyle = '#9f3920'
+    ctx.fillStyle = '#923a29'
     ctx.beginPath()
     ctx.arc(0.32 * size, 0.34 * size, 0.082 * size, 0, Math.PI * 2)
     ctx.fill()
@@ -487,7 +498,7 @@ export function buildVoid(stoneTex) {
   scene.fog = new T.Fog(haze, 0, 1)
   const center = new T.Vector3(...origin)
   center.z -= 4
-  const far = ['#ab9484', '#665856', '#eadcc8']
+  const far = ['#99918b', '#59565a', '#cdc6bf']
   const bays = []
   for (const [radius, count] of [[28, 16], [46, 24]]) {
     for (let i = 0; i < count; i++) {
