@@ -1,23 +1,26 @@
+import { createOcclusion } from './occlusion.js'
 import * as T from 'three/webgpu'
+import { buildToggle } from './toggle.js'
 import { arcade, wallAngle, wallOrigin } from './arcade.js'
 import { boardMarks, grain, seeded } from './formwork.js'
-import { cameraViewMatrix, materialColor, positionWorld, positionView, interleavedGradientNoise, screenCoordinate, screenUV, smoothstep, uniform, vec4 } from 'three/tsl'
+import { cameraViewMatrix, materialColor, positionWorld, positionView, screenUV, smoothstep, uniform, vec4 } from 'three/tsl'
 import { caster, drum, ring, plate } from './concrete.js'
 import { canvasMap, halo, glowMap, gripFeedback } from './materials.js'
 import { origin, die } from './cube.js'
 import {
-  lake, lakeHeight, plan, route, joinDepth, winterPoints, fan, width, winterControls, sealKey, stepHeight, teeth, wheelAngle,
+  lake, lakeHeight, plan, route, joinDepth, winterPoints, fan, width, iceRail, winterControls,
+  sealKey, sealBase, sealPlate, lever, stepHeight, teeth, wheelAngle, wheelTipLength, docked,
 } from './winter.js'
 
 // Pigments in low winter light, in the order sun, shade, snow.
-const stone = ['#c6b9ae', '#484448', '#e8dcd0']
-const dark = ['#7b7068', '#242327', '#92887e']
-const path = ['#eee1d6', '#807778', '#fff9f0']
-const frost = ['#e7ded9', '#787780', '#e6e5eb']
-const snow = ['#fffbf4', '#d7ccc8', '#fffbf5']
-const brass = ['#e6aa52', '#835432', '#ffdb7d']
-const red = ['#d23b20', '#842e1c', '#f45223']
-const black = ['#362e2e', '#131217', '#201d20']
+const stone = ['#a69d94', '#443f40', '#bab4b0']
+const dark = ['#5d5856', '#232226', '#555252']
+const steel = ['#6b6969', '#1c1c1f', '#868383']
+const path = ['#afa7a1', '#676263', '#c4bfba']
+const frost = ['#aca7a4', '#666368', '#bfbdbe']
+const snow = ['#fffcf6', '#d7cfca', '#fffdfa']
+const oxide = ['#8c4834', '#3a2421', '#a05d41']
+const black = ['#322e2e', '#131215', '#262527']
 const front = die.front
 const local = (p) => p.map((v, i) => v - origin[i])
 
@@ -97,56 +100,48 @@ function quadrant({ a, b, radius }, width, thickness) {
   return plate(shape, width, 20)
 }
 
-// A half tread at each end meets the fixed floors exactly. The remaining
-// wedges share a spindle and peel off the stack in order as it turns.
+// A half tread levels each end. The radial joints advance like the folds
+// of a fan, keeping neighbouring edges together throughout a reversal.
 function foldingStair(train, map, lip) {
   const { hub, radius, count, pitch, rise } = fan
-  const [x, y, d] = hub
   const axis = new T.Group()
-  axis.position.set(x, y, front - d)
+  axis.position.set(hub[0], hub[1], front - hub[2])
   train.add(axis)
-  const spindle = caster(axis, map, { tile: 3.2, brightness: 1.36 })
-  const height = count * rise
-  spindle.place(drum(radius - width / 2 - 0.012, height + 0.73, 48), 0, height, 0, dark)
-  for (let i = 0; i <= count; i++)
-    spindle.place(ring(radius - width / 2 - 0.004, radius - width / 2 - 0.03, 0.016), 0, i * rise + 0.008, 0, black)
-  spindle.place(drum(0.55, 0.024, 48), 0, height + 0.024, 0, black)
-  spindle.place(drum(0.41, 0.034, 8), 0, height + 0.058, 0, dark)
-  spindle.place(drum(0.14, 0.03, 6), 0, height + 0.088, 0, brass)
-  spindle.finish()
-  const leaves = []
   const inner = radius - width / 2, outer = radius + width / 2
-  const pin = new T.CylinderGeometry(0.036, 0.036, 0.022, 12).rotateX(Math.PI / 2)
-  const gold = new T.MeshBasicMaterial({ color: 0xd39c52 })
+  const stone = caster(axis, map, { tile: 5.2, brightness: 1.15 })
+  const blades = []
   for (let i = 0; i <= count; i++) {
-    const leaf = new T.Group()
-    axis.add(leaf)
-    leaf.position.y = i * rise
-    const stone = caster(leaf, map, { tile: 3.8, brightness: 1.25 })
-    const start = i === 0 ? 0 : -pitch / 2
-    const end = i === count ? 0 : pitch / 2
+    const half = i === 0 || i === count ? pitch / 4 : pitch / 2
+    const s = Math.sin(half), c = Math.cos(half)
     const shape = new T.Shape()
-    shape.moveTo(inner * Math.sin(start), inner * Math.cos(start))
-    shape.lineTo(outer * Math.sin(start), outer * Math.cos(start))
-    shape.lineTo(outer * Math.sin(end), outer * Math.cos(end))
-    shape.lineTo(inner * Math.sin(end), inner * Math.cos(end))
-    shape.closePath()
-    const thickness = rise - 0.003
-    stone.place(plate(shape, thickness).rotateX(-Math.PI / 2), 0, -thickness / 2, 0, path)
-    stone.finish()
-    const mid = (start + end) / 2
-    const r = outer * Math.cos((end - start) / 2)
-    const bolt = new T.Mesh(pin, gold)
-    bolt.rotation.y = -mid
-    bolt.position.set(r * Math.sin(mid), -rise / 2, -r * Math.cos(mid))
-    leaf.add(bolt)
-    leaves.push(leaf)
+    shape.moveTo(-inner * s, inner * c).lineTo(-outer * s, outer * c)
+    shape.lineTo(outer * s, outer * c).lineTo(inner * s, inner * c).closePath()
+    const geo = plate(shape, 0.32).rotateX(-Math.PI / 2)
+    const mesh = stone.place(geo, 0, 0, 0, path, true)
+    const uv = mesh.geometry.attributes.uv
+    for (let j = 0; j < uv.count; j++) uv.setX(j, uv.getX(j) + 0.125 + (i % 4) / 4)
+    blades.push({ mesh, half })
   }
-  leaves[count].add(lip)
-  lip.position.set(0, 0.006, -radius)
-  lip.rotation.y = Math.PI / 2
-  return (mechanism) => {
-    leaves.forEach((leaf, i) => { leaf.rotation.y = -fan.rotation(i, mechanism) })
+  axis.add(lip)
+  let previous
+  return ({ stair }) => {
+    if (previous === stair) return
+    previous = stair
+    let angle = 0, height = 0
+    blades.forEach(({ mesh, half }, i) => {
+      const travel = i === 0 ? 1 : fan.extension(i, stair)
+      const arc = half * travel
+      if (i) height += rise * travel
+      // Stretch the chord and adjust the apothem to keep both radii exact.
+      if (travel) mesh.layers.enable(0)
+      else mesh.layers.disable(0)
+      mesh.scale.set(travel ? Math.sin(arc) / Math.sin(half) : 1, 1, Math.cos(arc) / Math.cos(half))
+      mesh.rotation.y = -angle - arc
+      mesh.position.y = height - 0.16
+      angle += 2 * arc
+    })
+    lip.position.set(radius * Math.sin(angle), height + 0.006, -radius * Math.cos(angle))
+    lip.rotation.y = Math.PI / 2 - angle
   }
 }
 
@@ -168,23 +163,49 @@ export function buildWinter(root, map) {
   const walls = caster(palace, concrete, { shade, brightness: 1.2, tile: 5.2 })
   // Bounce some light from the ice onto soffits visible in the mirror.
   const bounce = (color, v, n) => color.multiplyScalar(1 + 1.15 * Math.max(0, -n.y))
-  const decks = caster(palace, map, { tile: 5.2, brightness: 1.24, shade: bounce })
-  const trim = caster(palace, null)
+  const decks = caster(palace, map, { tile: 5.2, brightness: 1.15, shade: bounce })
+  const trim = caster(palace, map, { brightness: 1.04, tile: 3.4 })
   const walk = caster(palace, map, { tile: 4.4, brightness: 1.2, shade: bounce })
   const submerged = caster(root, map, { tile: 4.4, brightness: 1.2 })
   const place = (geo, x, y, d, p = stone, on = walls) => on.place(geo, x, y, front - d, p)
   const box = (x, y, d, w, h, l, p = stone, on = walls) => on.block(x, y, front - d, w, h, l, p)
+  // A ragged snow lip follows each exposed edge. All the frost and
+  // icicles share a single batch and its reflection.
+  function drift(length, top, at) {
+    const n = Math.ceil(length * 9)
+    const crust = new T.BoxGeometry(1, 1, 1, n, 1, 1)
+    const points = crust.attributes.position
+    const slices = Array.from({ length: n + 1 }, (_, i) => {
+      const t = i / n
+      const [x, d] = at(t, 0.018)
+      const depth = random(0.012, 0.105)
+      if (random() < 0.29) {
+        const h = random(0.055, 0.52) ** 1.3
+        const ice = new T.ConeGeometry(random(0.012, 0.042), h, 4).rotateZ(Math.PI)
+        place(ice, x, top - h / 2, d, snow, trim)
+      }
+      return { t, depth, width: random(0.025, 0.145), rise: random(0.009, 0.046) }
+    })
+    for (let i = 0; i < points.count; i++) {
+      const { t, depth, width, rise } = slices[Math.round((points.getX(i) + 0.5) * n)]
+      const outer = points.getZ(i) > 0
+      const [x, d] = at(t, outer ? depth * 0.45 : -width)
+      const y = points.getY(i) > 0 ? (outer ? rise : 0.004) : -depth
+      points.setXYZ(i, x, top + y, -d)
+    }
+    place(crust, 0, 0, 0, snow, trim)
+  }
+  function edgeSnow(x, d, dx, dd, y) {
+    const length = Math.hypot(dx, dd)
+    drift(length, y, (t, offset) => [
+      x + t * dx + dd / length * offset, d + t * dd - dx / length * offset,
+    ])
+  }
   function mass(x, d, w, l, top, bottom = lake, palette = stone) {
     box(x, (bottom + top) / 2, d, w, top - bottom, l, palette)
     box(x, top + 0.021, d, w + 0.01, 0.045, l + 0.01, snow, decks)
-    // Icicles thin out in the lee of the parapet.
-    for (let i = 0; i < (w + l) * 3; i++) {
-      const face = random(0, w + l) < w
-      const h = random(0.06, 0.57) ** 1.4
-      const x0 = x + w * (face ? random(-0.5, 0.5) : 0.5)
-      const d0 = d + l * (face ? -0.5 : random(-0.5, 0.5))
-      place(new T.ConeGeometry(random(0.012, 0.047), h, 4).rotateZ(Math.PI), x0, top - h / 2, d0, snow, trim)
-    }
+    edgeSnow(x - w / 2, d - l / 2, w, 0, top + 0.044)
+    edgeSnow(x + w / 2, d - l / 2, 0, l, top + 0.044)
   }
 
   // A low wharf with a single threshold, flush with the theatre.
@@ -203,14 +224,19 @@ export function buildWinter(root, map) {
     }
     place(shell(h), -5.77, lake + h, 10.8, stone)
     place(shell(0.06), -5.77, lake + h + 0.06, 10.8, snow, decks)
+    const arc = Math.PI * 2 - gap
+    drift(radius * arc, lake + h + 0.06, (t, offset) => {
+      const a = angle + gap / 2 + arc * t
+      return [-5.77 + (radius + offset) * Math.cos(a), 10.8 + (radius + offset) * Math.sin(a)]
+    })
   }
   mass(-7.6, 16.9, 0.48, 6.8, 3.25)
   mass(-5.1, 21.85, 5.32, 0.52, 3.16)
   box(-4, 0.64, 19.44, 5.18, 4.48, 4.48)
   mass(-1.5, 14.78, 0.48, 4.82, 1.97)
-  mass(-1.32, 10.6, 0.6, 1.8, 6.06)
-  mass(-2.68, 10.1, 2.95, 2.96, 5.68, 5.36)
-  box(-3.78, 5.88, 10.8, 1.46, 0.4, 1.2)
+  // One continuous pier supports the outer corner of the landing.
+  box(-2.48, 2.06, 10.8, 1.38, 7.32, 1.62)
+  box(-3.30, 5.9, 10.8, 3.02, 0.36, 1.62)
   // Stagger the rear walls to leave the stair visible from the court.
   mass(0.16, 19.4, 2.8, 5.1, 2.45)
   mass(2.8, 21.35, 4.3, 1.63, 5.4)
@@ -223,8 +249,7 @@ export function buildWinter(root, map) {
   // the diameter can rotate past the jambs without entering the wall.
   const halfDeck = 2.54
   const axisD = plan.rim[2] - halfDeck
-  // Keep the rotating deck and the tips of the markers clear of their
-  // own reflection, including at the vertical stop.
+  // Keep the iron rim clear of its reflection at the vertical stop.
   const radius = plan.rim[1] - lake - 0.06
   // Open the lower quadrant to the lake. Its reflected jamb otherwise
   // cuts across the last suspended path seen through the smaller window.
@@ -236,6 +261,8 @@ export function buildWinter(root, map) {
   backing.lineTo(0, lake).lineTo(6.4, lake).lineTo(6.4, 5.72).lineTo(startD - axisD, 5.72).closePath()
   place(plate(backing, 1.23, 40).rotateY(Math.PI / 2), 4.36, 0, axisD)
   box(4.36, 5.74, (startD + endD) / 2, 1.25, 0.057, endD - startD + 0.02, snow, decks)
+  edgeSnow(4.985, startD, 0, endD - startD, 5.77)
+  edgeSnow(3.735, endD, 0, startD - endD, 5.77)
   // The oblique web carries the roof without hiding the path behind it.
   const top = plan.roof[1]
   place(arcade().rotateY(wallAngle), ...wallOrigin)
@@ -244,39 +271,47 @@ export function buildWinter(root, map) {
   cap.moveTo(9, 15).lineTo(14.76, 15).lineTo(14.76, 16.84)
   cap.lineTo(11.25, 20.35).lineTo(9, 20.35).closePath()
   place(plate(cap, 0.36).rotateX(-Math.PI / 2), 0, top - 0.18, 0, path, decks)
+  edgeSnow(11.25, 20.35, -2.25, 0, top)
+  edgeSnow(14.76, 16.84, -3.51, 3.51, top)
+  edgeSnow(14.76, 15, 0, 1.84, top)
+  edgeSnow(9, 15, 5.76, 0, top)
   // Keep the south end open for the reflected ledge and its two bends.
   box(7.58, (plan.heel[1] + plan.crest[1]) / 2, plan.heel[2], 0.36,
     plan.crest[1] - plan.heel[1], 1.62, frost, walk)
   mass(7.72, 20.38, 5.66, 0.78, 1.19)
-  // The last few teeth lower the parapet into the hollow cantilever.
+  // A low permanent wall follows the chamfer, with the lever facing the plate.
+  const [sx, sy, sd] = sealBase
+  box(sx, sy + 1.29, sd + 0.115, 2.14, 2.58, 0.23)
+  box(sx, sy + 2.602, sd + 0.115, 2.15, 0.046, 0.24, snow, decks)
+  edgeSnow(sx - 1.07, sd, 2.14, 0, sy + 2.625)
+  const toggle = buildToggle(palace, [sx, sy, front - sd], lever)
+  const [cx, cy, cd] = plan.centre
+  const { radius: plateRadius } = sealPlate
+  place(ring(plateRadius + 0.045, plateRadius - 0.01, 0.018), cx, cy + 0.012, cd, black, decks)
+  const patina = canvasMap(256, (ctx, size) => {
+    ctx.fillStyle = '#fff5ec'
+    ctx.fillRect(0, 0, size, size)
+    grain(ctx, size, seeded(798), [[6, 6, 0.16], [36, 36, 0.2], [256, 256, 0.32]])
+  })
+  const button = caster(palace, patina, { tile: 1.5, brightness: 1.3 })
+    .place(drum(plateRadius, 0.06, 64), cx, cy, front - cd, oxide, true)
   const train = new T.Group()
   palace.add(train)
-  const shutter = new T.Group()
-  train.add(shutter)
-  const lintel = caster(shutter, concrete, { tile: 5.2, brightness: 1.6 })
-  lintel.block(11.12, 1.22, front - 18.02, 4.22, 2.44, 0.56, stone)
-  lintel.block(11.12, 2.46, front - 18.02, 4.24, 0.05, 0.57, snow)
-  lintel.block(plan.centre[0], 1.18, front - 17.722, 1.14, 2.36, 0.036, black)
-  for (const side of [-1, 1])
-    lintel.block(plan.centre[0] + side * 0.65, 1.18, front - 17.718, 0.14, 2.36, 0.044, red)
-  shutter.position.y = top
-  lintel.finish()
 
   const joins = []
-  let returnLip, fanLip, wheelLip
+  let fanLip, wheelLip
   for (const { from, to, view, bow } of route) {
     const a = plan[from], b = plan[to]
     if (view !== undefined) {
       const material = new T.MeshBasicMaterial()
       const along = from !== 'abyss'
-      const trim = from === 'quay' ? 0.11 : 0.036
-      const lift = from === 'quay' ? -0.122 : along ? 0.006 : 0.326
+      const trim = 0.047
+      const lift = along ? 0.006 : 0.326
       for (const [end, [x, y, d]] of [a, b].entries()) {
-        const lip = new T.Mesh(new T.BoxGeometry(along ? width : trim, from === 'quay' ? 0.27 : 0.018, along ? trim : width), material)
+        const lip = new T.Mesh(new T.BoxGeometry(along ? width : trim, 0.018, along ? trim : width), material)
         lip.position.set(x, y + lift, front - d)
         const parent = y < lake ? root : palace
         parent.add(lip)
-        if (from === 'quay' && end === 1) returnLip = lip
         if (from === 'spur' && end === 0) fanLip = lip
         if (from === 'spur' && end === 1) wheelLip = lip
       }
@@ -288,7 +323,7 @@ export function buildWinter(root, map) {
       const arc = to === 'pool' ? submerged : walk
       const [x, y, z] = local(bow.center)
       arc.place(quadrant(bow, width, 0.36), x, y, z, frost)
-      for (const side of [-1, 1]) arc.place(quadrant(bow, 0.045, 0.36), x, y, z + side * (width + 0.045) / 2, brass)
+      for (const side of [-1, 1]) arc.place(quadrant(bow, 0.045, 0.36), x, y, z + side * (width + 0.045) / 2, oxide)
     }
   }
 
@@ -302,15 +337,25 @@ export function buildWinter(root, map) {
   floor(-0.81, 0.81, 3.04, plan.quay[2], 0)
 
   // The outer gallery wraps through the ice to the submerged dial.
-  floor(-6.91, -3.19, 9.65, 11.27, 3.2)
-  floor(-6.91, -5.29, 6.46, 9.65, 3.2)
+  floor(-6.91, -3.19, plan.balcony[2], 11.27, 3.2)
+  floor(-6.91, -5.29, 6.46, plan.balcony[2], 3.2)
   floor(-7.6, -5.29, 4.84, 6.46, 3.2)
   box(-9.04, 0, 5.65, 0.32, 3.2, width, frost, walk)
-  ceiling(-7.6, -3.15, 2.69, 6.46, -3.2)
-  ceiling(-7.6, -3.15, 1.5, 2.02, -3.2)
+  const left = iceRail.x - iceRail.margin
+  const slot = 0.41
+  const nearLip = iceRail.depth - slot, farLip = iceRail.depth + slot
+  ceiling(-7.6, -3.15, farLip, 6.46, -3.2)
+  ceiling(left, -7.6, farLip, 3.75, -3.2)
+  ceiling(left, -3.15, iceRail.depth - 0.81, nearLip, -3.2)
+  ceiling(left, iceRail.x - slot, nearLip, farLip, -3.2)
+  ceiling(iceRail.x + iceRail.travel + slot, -3.15, nearLip, farLip, -3.2)
   ceiling(-6.41, -4.79, 6.46, 9.99, -3.2)
   floor(-7, -3.19, 9.99, 11.61, 0, walk)
   floor(-6.6, -1.4, 17.2, 21.68, 3.2)
+  edgeSnow(-6.6, 21.68, 0, -4.48, 3.2)
+  edgeSnow(-1.4, 17.2, 0, 4.48, 3.2)
+  edgeSnow(-2.2, 0, 1.45, 0, 0)
+  edgeSnow(0.75, 0, 1.45, 0, 0)
   floor(-4.81, plan.toe[0], 9.99, 11.61, 6.4)
 
   // Fixed shoes stop at the sweep of the diameter. The cantilever
@@ -332,38 +377,29 @@ export function buildWinter(root, map) {
   const glass = walk.finish()
   const lower = submerged.finish()
 
-  // The rack, drawbridge and wheel are animated in place. The reflected
+  // The stair and wheel are animated in place. The reflected
   // assembly shares the same geometry and copies only the moving joints.
-  const moving = caster(train, map, { tile: 4.6, brightness: 1.27 })
+  const moving = caster(train, map, { tile: 5.2, brightness: 1.15 })
   const steps = []
-  const axle = new T.CylinderGeometry(0.057, 0.057, 1.96, 8)
-  const bronze = new T.MeshBasicMaterial({ color: 0xe2a54f })
   const span = (plan.hinge[2] - plan.highStep[2]) / teeth
   for (let i = 0; i <= teeth; i++) {
     const end = i === 0 || i === teeth
     const index = i === 0 ? 0.25 : i === teeth ? i - 0.25 : i
-    const step = moving.block(-4, 0, front - plan.hinge[2] + index * span, 1.91, 0.39, span * (end ? 0.5 : 1), path, true)
-    const pin = new T.Mesh(axle, bronze)
-    pin.rotation.z = Math.PI / 2
-    step.add(pin)
+    const step = moving.block(-4, 0, front - plan.hinge[2] + index * span, width, 0.32, span * (end ? 0.5 : 1), path, true)
     steps.push({ step, index })
   }
-  const bridge = moving.block(-4, 3.04, front - 9.65, width, 0.32, 1.55, path, true)
-  bridge.geometry.translate(0, 0, 0.775)
-  bridge.add(returnLip)
-  returnLip.position.set(0, 0.038, 1.55)
   const unfold = foldingStair(train, map, fanLip)
   const wheel = new T.Group()
   wheel.position.set(6, 1.6, front - axisD)
   train.add(wheel)
   wheel.add(wheelLip)
   wheelLip.position.set(0, 0.006, -halfDeck + 0.008)
-  const rim = caster(wheel, map, { brightness: 1.3, shade: bounce })
+  const rim = caster(wheel, map, { brightness: 1.15, shade: bounce })
   // Recess the two tips inside the hoop. Its near edge must clear the
   // projected width of the last tread, including its outside corner.
   // Split off the first tile at a panel joint. At the solved angle the
   // tile takes the depth of the landing, so no riser cuts across it.
-  const length = halfDeck - 1.56
+  const length = wheelTipLength
   const tile = new T.BoxGeometry(width, 0.36, length)
   // Leave the internal face against the next tile open.
   const indices = Array.from(tile.index.array).filter((i) => tile.attributes.normal.getZ(i) !== 1)
@@ -375,107 +411,65 @@ export function buildWinter(root, map) {
   for (const end of [-1, 1]) {
     for (const side of [-1, 1]) {
       rim.block(side * 0.86, -0.19, end * 2.66, 0.12, 0.21, 0.75, dark)
-      rim.block(side * 0.82, -0.18, end * 2.4, 0.08, 0.28, 0.2, brass)
+      rim.block(side * 0.82, -0.18, end * 2.4, 0.08, 0.28, 0.2, black)
     }
   }
   for (const side of [-1, 1]) {
     rim.place(ring(radius, radius - 0.28, 0.16).rotateZ(-Math.PI / 2), side * 0.91 + 0.08, 0, 0, dark)
-    for (let i = 0; i < 32; i++) {
-      const a = Math.PI * i / 16
-      const marker = new T.BoxGeometry(0.19, i % 4 ? 0.085 : 0.26, 0.054).rotateX(a)
-      rim.place(marker, side * 0.91, Math.cos(a) * (radius - 0.14), Math.sin(a) * (radius - 0.14), brass)
-    }
   }
   rim.finish()
 
-  // Brass controls are live from the first frame. Only the seal is local.
   const upperFittings = caster(palace, null), lowerFittings = caster(root, null)
-  const handles = winterControls.map((control) => {
-    const fittings = control.kind === 'dial' ? lowerFittings : upperFittings
-    const seal = control.kind === sealKey
+  const handles = winterControls.filter((c) => !c.station).map((control) => {
+    const below = control.kind === 'dial'
+    const fittings = below ? lowerFittings : upperFittings
     const [x, y, z] = local(control.at(control.range / 2))
-    const length = seal ? 1.4 : 3.2
-    if (seal) fittings.block(x, y - 0.32, z - 0.25, 2.36, 1.26, 0.36, black)
-    else fittings.block(x, y - 0.16, z, length + 0.4, 0.072, 0.25, black)
+    const length = control.at(control.range)[0] - control.at(0)[0]
+    const railY = y - (below ? 0.09 : 0.16)
+    const lip = below ? slot : 0.2
+    fittings.block(x, railY, z, length + 2 * lip, 0.068, below ? 2 * slot : 0.23, black)
     for (let i = 0; i <= control.range; i++) {
       const [x0] = local(control.at(i))
-      if (seal) fittings.block(x0, y - 0.26, z - 0.05, 0.086, 0.17, 0.07, brass)
-      else fittings.block(x0, y - 0.115, z, 0.084, 0.045, 0.43, brass)
+      fittings.block(x0, railY + 0.04, z, 0.045, 0.026, below ? 0.72 : 0.34, steel)
     }
     const knob = new T.Group()
-    const base = control.kind === 'dial' ? root : palace
+    const base = below ? root : palace
     base.add(knob)
     const metal = caster(knob, null)
-    const grip = seal ? ['#ffcb15', '#de7311', '#fff261'] : brass
-    metal.place(drum(0.39, 0.17, 32), 0, 0.1, 0, grip)
-    metal.place(drum(0.25, 0.06, 32), 0, 0.13, 0, black)
-    metal.block(0, 0.18, 0, 0.124, 0.18, 0.54, grip)
-    if (seal) knob.rotation.x = Math.PI / 2
-    if (control.kind === 'dial') metal.place(drum(0.32, 0.47, 32), 0, 0.04, 0, brass)
+    metal.place(drum(0.4, 0.12), 0, -0.014, 0, black)
+    metal.place(drum(0.32, 0.16), 0, 0.146, 0, steel)
+    metal.place(drum(0.30, 0.018), 0, 0.164, 0, dark)
+    if (below) metal.place(drum(0.3, 0.44), 0, -0.134, 0, steel)
     metal.finish()
-    const light = halo(knob, [0, 0, 0], 2.6, 0xffb543, 0)
+    const light = halo(knob, [0, 0.15, 0], 1.55, 0xf2f5ff, 0)
     return { knob, control, light, depress: gripFeedback(knob) }
   })
   upperFittings.finish()
   lowerFittings.finish()
-  // Fade only foreground stone within a paw's reach of Minoky. A
-  // screen-door mask preserves the depth buffer on both rendering backends.
-  const noise = interleavedGradientNoise(screenCoordinate)
-  const inverted = uniform(0)
-  const grip = uniform(new T.Vector3())
-  const handle = positionView.sub(cameraViewMatrix.mul(vec4(grip, 1)).xyz)
-  const knobMask = smoothstep(0.67, 0.79, handle.xy.length()).oneMinus().mul(smoothstep(1.08, 1.35, handle.z))
-  const near = smoothstep(1.9, 2.32, offset.z).max(smoothstep(0.17, 0.43, offset.z).mul(inverted))
-  const spanMask = distance.mul(inverted.mul(0.74).add(1))
-  const veil = near.mul(smoothstep(1.02, 1.12, spanMask).oneMinus()).max(knobMask)
-  const cutout = veil.max(smoothstep(0.12, 0.32, offset.z).mul(smoothstep(0.71, 1.26, spanMask).oneMinus()))
-  const materials = new Map()
-  root.traverse((part) => {
-    if (!part.isMesh || part.material.transparent) return
-    const old = part.material
-    if (!materials.has(old)) {
-      const m = new T.MeshBasicNodeMaterial()
-      m.map = old.map
-      m.vertexColors = old.vertexColors
-      m.color = old.color
-      m.maskNode = (part === glass || part === lower || part === tongue ? cutout : veil).lessThanEqual(noise)
-      materials.set(old, m)
-    }
-    part.material = materials.get(old)
-  })
+
   // One reflected instance per solid. Copy transforms by reference so a
   // nested pivot, a moving grip and a retracting tread cannot drift apart.
   const reflection = new T.Group()
   reflection.scale.y = -1
   reflection.position.y = 2 * lake
-  root.add(reflection)
-  const depth = smoothstep(0, 11, positionWorld.y.negate().add(lakeHeight))
-  const fade = depth.mul(-0.31).add(0.54)
-  const reflected = new Map()
   function mirror(parent, source) {
     if (source.material?.transparent) return
     const copy = source.clone(false)
     copy.matrixAutoUpdate = false
+    copy.layers = source.layers
     // The reflection always shows the physical wheel, including its tip.
     if (source === tip) copy.updateMatrix()
     else copy.matrix = source.matrix
     parent.add(copy)
-    if (source.isMesh) {
-      const original = source.material
-      if (!reflected.has(original)) {
-        const m = new T.MeshBasicNodeMaterial({ vertexColors: original.vertexColors, map: original.map })
-        m.color = original.color
-        m.maskNode = original.maskNode
-        m.colorNode = materialColor.mul(fade)
-        reflected.set(original, m)
-      }
-      copy.material = reflected.get(original)
-    }
     for (const child of source.children) mirror(copy, child)
   }
   mirror(reflection, palace)
 
-  const signal = halo(root, [plan.centre[0] + 0.72, top + 0.89, front - plan.centre[2] - 1.04], 3.65, 0xffae38, 0)
+  const fade = smoothstep(0, 11, positionWorld.y.negate().add(lakeHeight)).mul(-0.31).add(0.54)
+  const occlusion = createOcclusion(root, {
+    reflection, focus, close: new Set([glass.material, lower.material, tongue.material]),
+    reflectedColor: materialColor.mul(vec4(fade, fade, fade, 1)),
+  })
   const scatter = new T.Sprite(new T.SpriteMaterial({
     map: glowMap, color: 0xfff1dd, depthWrite: false, transparent: true,
   }))
@@ -493,47 +487,41 @@ export function buildWinter(root, map) {
       tongue.position.copy(home)
       tip.position.copy(seated)
       if (orthographic) {
-        tongue.position.addScaledVector(eye, joinDepth(abyss, eye))
-        tip.position.addScaledVector(eye, joinDepth(bearing, eye, mechanism.dial, angle))
+        tongue.position.addScaledVector(eye, joinDepth(abyss, eye, mechanism))
+        tip.position.addScaledVector(eye, joinDepth(bearing, eye, mechanism))
       }
-      signal.material.opacity = mechanism[sealKey] * 0.87
-      scatter.visible = active
-      grip.value.set(0, 500, 0)
-      if (active) {
-        focus.value.set(0, 0.44, 0).applyQuaternion(cat.quaternion)
-        inverted.value = T.MathUtils.smoothstep(0.4 - focus.value.y, 0, 0.38)
-        focus.value.add(cat.position)
-        focus.value.addScaledVector(direction, -bias)
-        scatter.position.copy(focus.value).sub(root.position).addScaledVector(direction, 0.96)
-        scatter.material.opacity = 0.5 * T.MathUtils.smoothstep(lake - scatter.position.y, -2.3, 0.2)
-      } else focus.value.set(0, 500, 0)
-      const run = T.MathUtils.lerp(plan.levelStep[2], plan.highStep[2], Math.abs(mechanism.stair - 1))
+      toggle(mechanism[sealKey], eye.z)
+      // The same latch drives the audible click and the five-centimetre stroke.
+      const latch = active && state.locks[sealKey]
+      button.position.y = cy + sealPlate.height(latch ? latch.depth : 1)
+      const run = T.MathUtils.lerp(plan.levelStep[2], plan.highStep[2], Math.abs(Math.min(2, mechanism.stair) - 1))
       const pitch = (plan.hinge[2] - run) / teeth
       steps.forEach(({ step, index }, i) => {
         step.scale.z = pitch / span
         step.position.z = front - plan.hinge[2] + index * pitch
-        step.position.y = stepHeight(i, mechanism.stair) - 0.195
+        step.position.y = stepHeight(i, mechanism.stair) - 0.16
       })
-      bridge.rotation.x = -Math.PI / 4 * mechanism.dial
       wheel.rotation.x = angle
       unfold(mechanism)
-      shutter.scale.y = 1 - 0.992 * T.MathUtils.smoothstep(Math.min(mechanism.stair, mechanism.dial), 1.28, 2)
       for (const { knob, control, light, depress } of handles) {
         const value = control.value(state)
         knob.position.set(...local(control.at(value)))
         const latch = state.locks[control.kind]
-        const pressure = depress(latch)
-        const seal = control.kind === sealKey
-        if (seal) knob.position.z -= pressure * 0.1
-        else knob.position.y -= pressure * 0.12
-        const ready = active && control.shown(state) && !latch?.locked
-        if (ready && seal) grip.value.copy(knob.position).add(root.position)
-        light.material.opacity = ready ? (seal ? 0.45 : 0.19) + 0.12 * Math.sin(time * 3) : 0
+        knob.position.y -= depress(latch) * 0.13
+        light.material.opacity = active && !latch?.locked ? 0.075 + 0.035 * Math.sin(time * 3) : 0
       }
       for (const join of joins) {
-        const connected = join.view === 1 ? wheel.rotation.x === 0 : join.view !== 2 || mechanism.dial === 0
+        const connected = join.view !== 1 || docked(mechanism)
         const aligned = active && connected && view === join.view && Math.abs(direction.dot(join.axis)) > 0.999999
-        join.material.color.setHex(aligned ? 0xffdf85 : 0xab4226)
+        join.material.color.setHex(aligned ? 0xfffefa : 0x833d2b)
+      }
+      const reveal = orthographic && !state.passage?.crossed
+      occlusion(reveal ? camera : null, cat, time,
+        latch && !latch.locked && lever.at(mechanism[sealKey]), bias)
+      scatter.visible = reveal
+      if (scatter.visible) {
+        scatter.position.copy(focus.value).sub(root.position).addScaledVector(direction, 0.96)
+        scatter.material.opacity = 0.5 * T.MathUtils.smoothstep(lake - scatter.position.y, -2.3, 0.2)
       }
     },
   }

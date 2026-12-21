@@ -1,7 +1,10 @@
 import { canTurnCrank } from './cloister.js'
 import { liftFace } from './taj.js'
 
-export const onSealPlate = ({ rest, node }) => !rest && node === 'centre'
+// The departure node remains set until the end of a walk. Winter's
+// pressure plate must spring back as soon as Minoky steps off it.
+export const onSealPlate = ({ rest, node, world, walking }) =>
+  !rest && node === 'centre' && !(world === 'winter' && walking)
 
 // Surface ownership is independent of the camera and the distance to the
 // handle. The moving path can be occupied at a named end or between nodes.
@@ -12,12 +15,12 @@ export function controlMode(state, kind) {
   if (kind === 'slider' && rest?.folding) return 'locked'
   if (kind === 'crank' && !canTurnCrank(rest)) return 'locked'
   if (state.world === 'winter') {
-    if (rest?.bridge || rest?.bearing || node === 'rim' || node === 'wheel' ||
-        node === 'toe' || node === 'spur') return 'locked'
-    const onStair = rest?.stair !== undefined || node === 'hinge' ||
+    if (node === 'rim' || node === 'spur') return 'locked'
+    if (kind === 'dial' && (rest?.bridge || node === 'wheel')) return 'locked'
+    const onStair = rest?.bearing || node === 'toe' ||
+      rest?.stair !== undefined || node === 'hinge' ||
       node === 'lowStep' || node === 'levelStep' || node === 'highStep'
     if (kind === 'stair' && onStair) return 'locked'
-    if (kind === 'dial' && (rest?.drawbridge || node === 'balcony')) return 'locked'
   }
   return 'free'
 }

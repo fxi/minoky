@@ -11,7 +11,7 @@ import { worlds } from '../src/worlds.js'
 import { arcade, wallAngle, wallOrigin, windows } from '../src/arcade.js'
 import {
   fan, width, plan, stagePoint, lake, winterPoints as points, winterControls, winterEdges,
-  route, sealKey, lakeHeight, joinDepth, coatDepth, stepHeight, teeth, wheelAngle,
+  route, sealKey, sealPlate, lakeHeight, reflectionOpacity, joinDepth, coatDepth, stepHeight, teeth, wheelAngle,
 } from '../src/winter.js'
 
 const noop = () => {}
@@ -39,17 +39,17 @@ test('each of the three joins meets to a pixel in just one settled view, in both
     for (const view of views) {
       const screen = projection(view, 100)
       const open = view === edge.view
-      const setting = edge.bearing ? { stair: 2, dial: 2 } : undefined
+      const setting = { stair: 3, dial: 2 }
       assert.equal(screen(a).distanceTo(screen(b)) < 1, open, from)
       assert.equal(!!findPath(from, to, winterEdges(view, setting)), open)
       const [low, high] = [a, b].sort((u, v) => u[1] - v[1]).map((p) => new Vector3(...p))
       const yaw = angleFor(view)
       const eye = new Vector3(Math.sin(yaw), Math.tan(worlds.winter.camera.elevation), Math.cos(yaw)).normalize()
-      assert.equal(joinDepth(high, eye), 0)
-      const bias = joinDepth(low, eye)
+      assert.equal(joinDepth(high, eye, setting), 0)
+      const bias = joinDepth(low, eye, setting)
       if (open) {
         assert.ok(low.clone().addScaledVector(eye, bias).distanceTo(high) < 1e-8)
-        assert.equal(joinDepth(low.clone().addScalar(0.6), eye), bias)
+        assert.equal(joinDepth(low.clone().addScalar(0.6), eye, setting), bias)
       } else assert.equal(bias, 0)
       assert.equal(!!findPath(to, from, winterEdges(view, setting)), open)
     }
@@ -63,7 +63,7 @@ test('the visible coat meets itself at each join and stays clear of the inverted
     const b = new Vector3(...points[to])
     const eye = a.clone().sub(b).normalize()
     if (eye.y < 0) eye.negate()
-    const mechanism = { stair: 2, dial: from === 'quay' ? 0 : 2 }
+    const mechanism = { stair: 3, dial: from === 'quay' ? 0 : 2 }
     const project = projection(view, 100)
     const visible = [a, b].map((p) => {
       const coat = p.clone().addScaledVector(eye, coatDepth(p, eye, up, mechanism))
@@ -75,16 +75,51 @@ test('the visible coat meets itself at each join and stays clear of the inverted
   }
 })
 
-test('the fan unfolds one tread at a time and seats its whole edge on the level bridge', () => {
-  for (let i = 0; i <= fan.count; i++) {
-    for (const travel of [0, 1, 1.25, 1.5, 1.75, 2, 1.5, 1]) {
-      const angle = fan.rotation(i, { stair: 2, dial: travel })
-      assert.equal(angle, fan.rotation(i, { stair: travel, dial: 2 }))
-      assert.equal(angle, Math.min(i, Math.max(0, travel - 1) * fan.count) * fan.pitch)
+test('the raised tip clears the whole cat on approach, at rest and when backing away', () => {
+  const mechanism = { stair: 3, dial: 2 }
+  const rim = new Vector3(...points.rim), wheel = new Vector3(...points.wheel)
+  const eye = new Vector3(...points.spur).sub(rim).normalize()
+  const depth = joinDepth(rim, eye, mechanism)
+  assert.ok(depth > 0)
+  for (const [from, to] of [[wheel, rim], [rim, wheel]]) {
+    for (let i = 0; i <= 100; i++) {
+      const p = from.clone().lerp(to, i / 100)
+      const offset = coatDepth(p, eye, [0, 1, 0], mechanism)
+      if (p.distanceTo(rim) <= 3) assert.equal(offset, depth)
+      if (p.distanceTo(rim) >= 3.5) assert.equal(offset, 0)
+      assert.equal(joinDepth(p, eye, { stair: 3, dial: 1 }), 0)
+      assert.equal(joinDepth(p, eye.clone().negate(), mechanism), 0)
     }
   }
+})
+
+test('only a nearby cat above the lake casts a reflection, fading before contact', () => {
+  const opacity = (height) => reflectionOpacity(lakeHeight + height)
+  for (const height of [-10, -1, -0.5, 0, 0.1, 2.5, 9]) assert.equal(opacity(height), 0)
+  assert.ok(opacity(0.25) > 0)
+  assert.ok(opacity(0.25) < opacity(0.65))
+  assert.ok(opacity(0.75) > opacity(1.5))
+  assert.ok(opacity(1.5) > opacity(2))
+  for (let i = -300; i < 300; i++) {
+    assert.ok(Math.abs(opacity(i / 100) - opacity((i + 1) / 100)) < 0.011)
+  }
+})
+
+test('the fan unfolds one tread at a time and seats its whole edge on the level bridge', () => {
+  for (const stair of [0, 1, 2, 2.125, 2.25, 2.5, 2.75, 3, 2.5, 2]) {
+    let previous = 1
+    for (let i = 1; i <= fan.count; i++) {
+      const travel = fan.extension(i, stair)
+      assert.ok(travel >= 0 && travel <= previous)
+      if (stair <= 2) assert.equal(travel, 0)
+      if (stair === 3) assert.equal(travel, 1)
+      previous = travel
+    }
+  }
+  assert.equal(fan.extension(1, 2.5), 1)
+  assert.equal(fan.extension(fan.count, 2.5), 0)
   const project = projection(1, 100)
-  const a = fan.rotation(fan.count, { stair: 2, dial: 2 })
+  const a = fan.count * fan.pitch
   for (const side of [-width / 2, 0, width / 2]) {
     const r = fan.radius + side
     const end = stagePoint(fan.hub[0] + r * Math.sin(a), fan.hub[1] + fan.count * fan.rise,
@@ -93,16 +128,16 @@ test('the fan unfolds one tread at a time and seats its whole edge on the level 
     rim[0] += side
     assert.ok(project(end).distanceTo(project(rim)) < 1e-6)
   }
-  const path = findPath('toe', 'wheel', winterEdges(1, { stair: 2, dial: 2 }))
+  const path = findPath('toe', 'wheel', winterEdges(1, { stair: 3, dial: 2 }))
   const track = makeFrameTrack(path, { up: [0, 1, 0], forward: [1, 0, 0] }, points)
   const s = track.seams[0].at
   assert.ok(new Vector3(...track.pose(s - 0.01).forward).dot(new Vector3(...track.pose(s + 0.01).forward)) > 0.999)
   const eye = new Vector3(...points.spur).sub(new Vector3(...points.rim)).normalize()
-  assert.equal(joinDepth(new Vector3(...points.rim), eye, 2, wheelAngle({ stair: 1, dial: 2 })), 0)
+  assert.equal(joinDepth(new Vector3(...points.rim), eye, { stair: 2, dial: 2 }), 0)
 })
 
 test('planted paws follow the radial steps in both directions', () => {
-  const edges = winterEdges(1, { stair: 2, dial: 2 })
+  const edges = winterEdges(1, { stair: 3, dial: 2 })
   for (const reverse of [false, true]) {
     const path = reverse ? findPath('spur', 'toe', edges) : findPath('toe', 'spur', edges)
     const forward = reverse ? [0, 0, -1] : [1, 0, 0]
@@ -157,25 +192,33 @@ test('both mouths of each opening project to one circle around the intended path
 
 const solution = [
   [2, 'middle'], ['stair', 0], [1, 'mirror'], ['dial', 2],
-  [1, 'court'], ['stair', 2], [1, 'wheel'], [3, 'centre'],
+  [1, 'court'], ['stair', 2], [3, 'high'], ['stair', 3], [1, 'wheel'], [3, 'centre'],
 ]
 const home = [
-  [3, 'wheel'], [1, 'court'], ['stair', 0], [1, 'mirror'], ['dial', 0],
+  [3, 'wheel'], [1, 'court'], ['stair', 0], [1, 'mirror'],
   [2, 'boards'],
 ]
 
-test('the detents connect only the matching storey, and the two racks turn one wheel', () => {
-  for (const stair of [0, 1, 2]) {
+test('the wheel and the four stair stops act independently in every camera view', () => {
+  for (const stair of [0, 1, 2, 3]) {
     for (const dial of [0, 1, 2]) {
-      const edges = winterEdges(1, { stair, dial })
-      assert.deepEqual(edges.filter((e) => e.stair !== undefined).map((e) => e.stair), [stair])
-      assert.equal(!!findPath('court', 'wheel', edges), stair === 2 && dial === 2)
-      assert.equal(!!findPath('court', 'mirror', edges), stair === 0)
-      assert.equal(!!findPath('court', 'boards', winterEdges(2, { stair, dial })), stair === 0 && dial === 0)
-      assert.equal(wheelAngle({ stair, dial }), (4 - stair - dial) * Math.PI / 8)
+      const mechanism = { stair, dial }
+      assert.equal(wheelAngle(mechanism), (2 - dial) * Math.PI / 4)
+      for (const view of views) {
+        const edges = winterEdges(view, mechanism)
+        const connected = (a, b) => !!findPath(a, b, edges)
+        assert.deepEqual(edges.filter((e) => e.stair !== undefined).map((e) => e.stair), [Math.min(2, stair)])
+        assert.equal(connected('middle', 'boards'), view === 2)
+        assert.equal(connected('court', 'mirror'), stair === 0)
+        assert.equal(connected('court', 'boards'), stair === 0 && view === 2)
+        assert.equal(connected('court', 'high'), stair >= 2)
+        assert.equal(connected('court', 'spur'), stair === 3)
+        assert.equal(connected('rim', 'wheel'), dial === 2)
+        assert.equal(connected('court', 'wheel'), stair === 3 && dial === 2 && view === 1)
+      }
     }
     for (let i = 0; i <= teeth; i++)
-      assert.ok(Math.abs(stepHeight(i, stair) - (3.2 + (stair - 1) * 3.2 * i / teeth)) < 1e-8)
+      assert.ok(Math.abs(stepHeight(i, stair) - (3.2 + (Math.min(2, stair) - 1) * 3.2 * i / teeth)) < 1e-8)
   }
   assert.equal(stepHeight(2, 1.5), stepHeight(2, 2))
   assert.equal(stepHeight(teeth, 1.5), stepHeight(teeth / 2, 2))
@@ -193,15 +236,15 @@ test('every reachable landing and detent admits a return to the sill', () => {
     for (const view of views) for (const e of winterEdges(view, { stair, dial })) {
       if (e.from === node || e.to === node) options.push([node === e.from ? e.to : e.from, stair, dial])
     }
-    for (const value of [0, 1, 2]) {
+    for (const value of [0, 1, 2, 3]) {
       const state = { world: 'winter', node, mechanism: { stair, dial } }
       if (controlMode(state, 'stair') === 'free') options.push([node, value, dial])
-      if (controlMode(state, 'dial') === 'free') options.push([node, stair, value])
+      if (value <= 2 && controlMode(state, 'dial') === 'free') options.push([node, stair, value])
     }
     previous.set(current, options.map((o) => key(...o)))
     queue.push(...options)
   }
-  assert.ok(previous.has(key('centre', 2, 2)))
+  assert.ok(previous.has(key('centre', 3, 2)))
   for (const from of ['boards', 'centre']) {
     const pending = new Set([...previous.keys()].filter((id) => id.startsWith(from + '/')))
     for (const id of pending) {
@@ -260,6 +303,20 @@ test('even locked grips leave the outbound and return taps clear on a narrow scr
   }
 })
 
+test('the entire return stripe clears every lower grip stop on a zoomed-out phone', () => {
+  const dial = winterControls.find((control) => control.kind === 'dial')
+  const unit = projection(0, 1)
+  const xs = worlds.winter.frame.map((p) => unit(p).x)
+  const px = 0.86 * 320 / (Math.max(...xs) - Math.min(...xs) + 4)
+  const screen = projection(0, px)
+  for (const stop of [0, 1, 2]) {
+    for (const x of [-0.66, 0, 0.66]) {
+      const stripe = screen(stagePoint(x, 0, 0.08))
+      assert.ok(stripe.distanceTo(screen(dial.at(stop))) > dial.reach[0] + 1)
+    }
+  }
+})
+
 test('each planted paw rests on a tread, above and below the court, in either direction', () => {
   for (const edge of route.filter((e) => e.flight)) {
     const { a, b, count } = edge.flight
@@ -288,10 +345,25 @@ test('each planted paw rests on a tread, above and below the court, in either di
   }
 })
 
-function setup() {
+test('the whole rust disc leads to the lever from any camera angle', () => {
+  const [x, y, z] = points.centre
+  for (const view of views) for (const px of [10, 35, 135]) {
+    const state = { world: 'winter', view, node: 'landing', mechanism: { stair: 3, dial: 2 } }
+    const project = projection(view, px)
+    for (const lift of [0, sealPlate.height(1)]) for (let i = 0; i < 24; i++) {
+      const a = i * Math.PI / 12
+      const r = 0.99 * sealPlate.radius
+      const tap = project([x + r * Math.cos(a), y + lift, z + r * Math.sin(a)])
+      assert.equal(pickPath(state, points, project, tap, px), 'centre')
+    }
+    assert.equal(pickPath(state, points, project, project(points.landing), px), 'landing')
+  }
+})
+
+function setup(stoneClick = noop) {
   const pos = new Vector3()
   const cat = { scene: { position: pos }, refuse: noop, look: noop, update: noop }
-  const motion = createMotion(cat, {}, { note: noop, chord: noop }, 'winter')
+  const motion = createMotion(cat, {}, { note: noop, chord: noop, stoneClick }, 'winter')
   const { state } = motion
   let frame = 0
   function walk(view, target) {
@@ -362,7 +434,7 @@ test('no rack moves under a paw, and a cancelled drag restores the entire transm
   move('stair', 1)
   assert.ok(motion.engage('stair'))
   motion.drag(-0.72)
-  assert.ok(wheelAngle(state.mechanism) > 3 * Math.PI / 8)
+  assert.equal(wheelAngle(state.mechanism), Math.PI / 2)
   motion.release(true)
   assert.equal(state.mechanism.stair, 1)
   move('stair', 2)
@@ -384,7 +456,7 @@ test('no rack moves under a paw, and a cancelled drag restores the entire transm
 
 test('tapping either rack shuttles between detents without overshooting', () => {
   const { walk, tapHandle } = setup()
-  for (const step of [0, 1, 2, 1, 0]) assert.equal(tapHandle('stair'), step)
+  for (const step of [0, 1, 2, 3, 2, 1, 0]) assert.equal(tapHandle('stair'), step)
   walk(2, 'mirror')
   for (const step of [1, 2, 1, 0]) assert.equal(tapHandle('dial'), step)
 })
@@ -407,31 +479,77 @@ test('a single tap home keeps the orthographic join until the cat reaches the wh
   assert.equal(state.world, 'cube')
 })
 
-test('both racks lock on the fan and wheel, only the dial locks on the leaf', () => {
+test('only the occupied mechanism locks, except at the joint where both lock', () => {
   const { motion, state, walk, move } = setup()
-  const leaf = route.find((e) => e.drawbridge)
-  walk(2, { ...leaf, t: 0.33 })
-  assert.equal(motion.engage('dial'), false)
+  walk(2, 'balcony')
+  move('dial', 2)
   move('stair', 0)
   walk(2, 'court')
-  move('dial', 2)
   move('stair', 2)
+  walk(3, 'high')
+  assert.equal(motion.tap('spur'), false)
+  assert.ok(motion.engage('stair'))
+  motion.drag(0.7)
+  motion.release(true)
+  assert.equal(state.mechanism.stair, 2)
+  move('stair', 3)
   const tread = { ...route.find((e) => e.fan), t: 0.5 }
   const project = projection(1, 40)
   state.view = 1
   const stop = pickPath(state, points, project, project(location(tread, points)), 40)
   assert.equal(stop.t, tread.t)
   walk(1, stop)
+  assert.equal(motion.engage('stair'), false)
+  move('dial', 1)
+  assert.equal(motion.tap('wheel'), false)
+  move('dial', 2)
+  walk(1, 'spur')
   for (const kind of ['stair', 'dial']) assert.equal(motion.engage(kind), false)
-  walk(1, 'high')
-  for (const kind of ['stair', 'dial']) assert.equal(state.locks[kind].locked, false)
-  walk(1, { ...route.find((e) => e.bridge), t: 0.5 })
+  walk(1, { ...route.find((e) => e.to === 'wheel'), t: 0.5 })
+  assert.equal(motion.engage('dial'), false)
+  move('stair', 2)
+  assert.equal(motion.tap('court'), false)
+  move('stair', 3)
+  walk(1, 'rim')
   for (const kind of ['stair', 'dial']) assert.equal(motion.engage(kind), false)
-  walk(1, 'elbow')
-  for (const kind of ['stair', 'dial']) assert.equal(state.locks[kind].locked, false)
   walk(1, { ...tread, t: 0.75 })
   walk(1, { ...tread, t: 0.25 })
-  for (const kind of ['stair', 'dial']) assert.equal(motion.engage(kind), false)
+  assert.equal(motion.engage('stair'), false)
   walk(1, 'court')
   for (const kind of ['stair', 'dial']) assert.equal(state.locks[kind].locked, false)
+})
+
+test('the local toggle can be tapped both ways and a cancelled drag restores the lamp', () => {
+  const { motion, walk, move, state, tapHandle } = setup()
+  for (const [action, target] of solution) {
+    if (typeof action === 'string') move(action, target)
+    else walk(action, target)
+  }
+  assert.equal(tapHandle(sealKey), 1)
+  assert.ok(motion.engage(sealKey))
+  motion.drag(-0.85)
+  motion.release(true)
+  assert.equal(state.mechanism[sealKey], 1)
+  assert.equal(tapHandle(sealKey), 0)
+})
+
+test('the seal clicks once on arrival and the disc releases before the walk back ends', () => {
+  let clicks = 0
+  const { motion, walk, move, state } = setup(() => clicks++)
+  for (const [action, target] of solution.slice(0, -1)) {
+    if (typeof action === 'string') move(action, target)
+    else walk(action, target)
+  }
+  walk(3, 'landing')
+  clicks = 0
+  assert.equal(state.locks[sealKey].locked, true)
+  walk(3, 'centre')
+  assert.equal(clicks, 1)
+  const latch = state.locks[sealKey]
+  for (let i = 0; i < 30; i++) motion.update(1 / 60, i / 60, angleFor(3))
+  assert.ok(latch.depth < 0.01)
+  assert.ok(motion.tap('landing'))
+  for (let i = 0; i < 30; i++) motion.update(1 / 60, (30 + i) / 60, angleFor(3))
+  assert.ok(motion.walking && latch.locked && latch.depth > 0.99)
+  assert.equal(clicks, 1)
 })

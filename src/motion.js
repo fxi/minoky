@@ -5,7 +5,7 @@ import { initialTaj, liftPoints, lightPath } from './taj.js'
 import { controlMode, updateLocks } from './controls.js'
 import { journey, location } from './navigation.js'
 import { worlds, doorAt, doorOpen, beyond } from './worlds.js'
-import { initialWinter, teeth, winterControls } from './winter.js'
+import { initialWinter, teeth, fan, winterControls } from './winter.js'
 import { facingOf } from './tread.js'
 import { axes, depth, initialCube, open, returnTurn, seal, sealed, turned, unlocked } from './cube.js'
 
@@ -19,12 +19,16 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     ...(level === 'taj' ? { crank: 2 } : {}),
     ...(level === 'cube' ? { crank: 2, lamp: 2 } : {}),
   }
+  let track, goal, distance, drive, animation
   const state = {
     world: level,
     mechanism,
     rest: null,
     locks: {},
     node: worlds[level].start,
+    get walking() {
+      return !!track
+    },
     view: worlds[level].view ?? 0,
     fold: level === 'ascent' ? 0 : 1,
     completed: false,
@@ -37,7 +41,6 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
   let points = currentPoints()
   pos.set(...points[state.node])
   let pose = flatPose(0, 0, 0)
-  let track, goal, distance, drive, animation
   let lit = false
   const busy = () => !!(animation || track || state.passage || state.ending || drive)
   function refuse() {
@@ -58,9 +61,9 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
   }
   // Each slider: where its value lives, how finely it settles, when it is
   // locked and what it sounds like.
-  const stop = (key, chords) => ({
+  const stop = (key, chords, limit = 2) => ({
     get: () => mechanism[key],
-    set: (value) => (mechanism[key] = clamp(value, 0, 2)),
+    set: (value) => (mechanism[key] = clamp(value, 0, limit)),
     units: 1,
     teeth: 8,
     tick: () => sound.stoneClick?.(),
@@ -96,7 +99,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     },
     lamp: { world: 'taj', ...stop('lamp', {}) },
   }
-  for (const { kind } of winterControls) {
+  for (const { kind, range } of winterControls) {
     if (kind !== 'stair' && kind !== 'dial') continue
     const stair = kind === 'stair'
     let direction = stair ? -1 : 1
@@ -106,16 +109,18 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
         0: [110, 164.81, 220],
         1: [146.83, 220, 293.66],
         2: [196, 293.66, 392, 587.33],
-      }),
+        3: [293.66, 392, 587.33, 783.99],
+      }, range),
       teeth: stair ? teeth : 8,
+      tooth: stair ? (v) => Math.round(Math.min(v, 2) * teeth + Math.max(0, v - 2) * fan.count) : undefined,
       glide: 0.84,
       // Tapping repeatedly shuttles the rack between its end stops.
       step: () => direction,
       settle: (end) => {
-        if (end !== 1) direction = end === 0 ? 1 : -1
+        if (end === 0 || end === range) direction = end === 0 ? 1 : -1
       },
       tick: (i) => {
-        if (stair) sound.note(98 * 2 ** (i / teeth), 0.16, 0.052)
+        if (stair && i <= 2 * teeth) sound.note(98 * 2 ** (i / teeth), 0.16, 0.052)
         else sound.stoneClick?.()
       },
     }
@@ -144,12 +149,14 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
   // on the plate in front of it. The fifth one rings the whole chord.
   sealed.forEach((world, i) => {
     const key = seal(world)
+    const toggle = world === 'winter'
     drives[key] = {
       world,
       get: () => mechanism[key],
       set: (value) => (mechanism[key] = clamp(value)),
       units: 1,
-      teeth: 6,
+      teeth: toggle ? 1 : 6,
+      step: toggle ? (start) => 1 - 2 * start : undefined,
       tick: () => sound.stoneClick?.(),
       latch: (end) =>
         end && unlocked(mechanism)
@@ -158,7 +165,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     }
   })
   // A drag is always measured from the original position. Reversing the
-  // hand retraces the exact same steps, bridge rotation and stone gears.
+  // hand retraces the exact same steps, wheel rotation and stone gears.
   function engage(kind) {
     const d = drives[kind]
     if (busy() || d?.world !== state.world) return false
@@ -179,8 +186,9 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
   function advance(d, value) {
     const previous = d.get()
     d.set(value)
-    const tooth = Math.round(d.get() * d.teeth)
-    if (tooth !== Math.round(previous * d.teeth)) d.tick(tooth)
+    const tooth = d.tooth ?? ((v) => Math.round(v * d.teeth))
+    const next = tooth(d.get())
+    if (next !== tooth(previous)) d.tick(next)
   }
   function release(cancel = false, step = false) {
     if (!drive) return
@@ -190,7 +198,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     const end = cancel
       ? d.start
       : step
-        ? d.start + (d.step?.() ?? (step === true ? 1 : step))
+        ? d.start + (d.step?.(d.start) ?? (step === true ? 1 : step))
         : Math.round(start * d.units) / d.units || 0
     function latch() {
       d.set(end)
@@ -356,7 +364,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       return pose
     },
     get walking() {
-      return !!track
+      return state.walking
     },
   }
 }

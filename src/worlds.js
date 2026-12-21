@@ -4,7 +4,7 @@ import { cloisterPoints, cloisterEdges, sliderPosition } from './cloister.js'
 import { tajPoints, tajEdges, spanKnob, lampKnob, lightPath } from './taj.js'
 import { cubePoints, cubePoint, cubeEdges, start, gate, die, stages, stagePoints, stageEdges, open, unlocked } from './cube.js'
 import { cubeControls, cubePick, sealControl, sealWorlds } from './gyro.js'
-import { winterPoints, winterEdges, winterCamera, winterControls, stagePoint } from './winter.js'
+import { winterPoints, winterEdges, winterCamera, winterControls, iceRail, stagePoint } from './winter.js'
 
 const lift = ([x, y, z], dx, dy) => [x + dx, y + dy, z]
 const pick = (points, keys) => keys.map((key) => points[key])
@@ -156,7 +156,7 @@ worlds.winter = {
     stagePoint(-7, 6, 21.6),
     stagePoint(14, 12.4, 19.5),
     stagePoint(8.9, -2.4, 7.6),
-    stagePoint(-7.6, -4.1, 2.9),
+    stagePoint(iceRail.x - iceRail.margin, -4.1, iceRail.depth - 0.81),
   ],
   controls: winterControls,
 }

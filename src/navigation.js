@@ -71,7 +71,21 @@ export function pickPath(state, points, project, p, px) {
   // The whole inlay leads to its station. Once there the same gesture
   // is caught by the handle in main.js.
   for (const control of worlds[state.world].controls) {
-    if (!control.station || control.shown(state)) continue
+    if (!control.station) continue
+    if (control.plate) {
+      // Resolve the tap in the projected disc's basis. Its near edge
+      // otherwise selects an intermediate stop on the incoming path.
+      const [x, y, z] = points[control.station]
+      const { radius, height } = control.plate
+      const centre = screen(control.station)
+      const u = project([x + radius, y, z]).sub(centre)
+      const v = project([x, y, z + radius]).sub(centre)
+      const top = project([x, y + height(1), z])
+      const rel = p.clone().sub(centre.lerp(top, projection(p, centre, top).t))
+      const area = Math.abs(u.cross(v))
+      if (area && Math.hypot(rel.cross(u), rel.cross(v)) <= area) return control.station
+    }
+    if (control.shown(state)) continue
     const { distance } = projection(p, project(control.at(0)), project(control.at(control.range)))
     test(control.station, distance * 0.25, Math.max(9, px * 0.55))
   }

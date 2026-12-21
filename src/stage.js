@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import { materialOpacity, positionWorld, smoothstep } from 'three/tsl'
 import { smooth, clamp } from './level.js'
 import { flat, glowMap } from './materials.js'
 import { buildComplex } from './complex.js'
@@ -9,7 +10,7 @@ import { buildMausoleum } from './mausoleum.js'
 import { buildLagoon } from './lagoon.js'
 import { buildCube, buildStage, buildVoid, stageSky } from './rubik.js'
 import { inner } from './cube.js'
-import { lakeHeight } from './winter.js'
+import { lakeHeight, reflectionOpacity } from './winter.js'
 import { createPortal } from './portal.js'
 import { doors } from './worlds.js'
 import { origin } from './taj.js'
@@ -97,26 +98,39 @@ export async function createStage() {
   const mirror = new T.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * origin[1], 0)
   const ice = new T.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * lakeHeight, 0)
   const [tajDoor] = doors.filter((door) => door.back === 'taj')
-  // At the ice line the two bodies occupy the same space. Dissolve
-  // only the reflected silhouette while their centres pass each other.
-  const frost = new T.MeshBasicMaterial({ color: 0x191920, transparent: true, depthWrite: false })
+  // The tail and paws can cross the ice before the body. Clip their
+  // reflection to the underside of the surface and keep solid walls in front.
+  const silhouette = new T.MeshBasicNodeMaterial({ transparent: true, colorWrite: false })
+  silhouette.maskNode = positionWorld.y.lessThan(lakeHeight)
+  const frost = new T.MeshBasicNodeMaterial({
+    color: 0x191920, transparent: true, depthWrite: false, depthFunc: T.EqualDepth,
+  })
+  frost.opacityNode = materialOpacity.mul(smoothstep(0, 0.14, positionWorld.y.negate().add(lakeHeight)))
   let twins
   function reflect(cat, parts, state) {
     twins ??= parts.map(([part, material]) => {
       const twin = new T.Mesh(part.geometry, material)
       twin.matrixAutoUpdate = false
+      // Resolve all limbs to a single silhouette before applying the tint.
+      const mask = new T.Mesh(part.geometry, silhouette)
+      mask.matrixAutoUpdate = false
+      mask.renderOrder = -1
+      twin.add(mask)
       echo.add(twin)
-      return { part, twin, material }
+      return { part, twin, mask, material }
     })
     const crossing = state.passage?.door === tajDoor
     const winter = state.world === 'winter' && !state.passage
-    echo.visible = winter || ((state.world === 'taj' || crossing) && cat.position.z < tajDoor.z)
+    if (winter) {
+      const centre = shadowUp.set(0, 0.43, 0).applyQuaternion(cat.quaternion).y + cat.position.y
+      frost.opacity = reflectionOpacity(centre)
+      echo.visible = frost.opacity > 0
+    } else echo.visible = (state.world === 'taj' || crossing) && cat.position.z < tajDoor.z
     if (!echo.visible) return
     const glass = winter ? ice : mirror
     cat.updateWorldMatrix(true, true)
-    const centre = shadowUp.set(0, 0.43, 0).applyQuaternion(cat.quaternion).y + cat.position.y
-    frost.opacity = 0.58 * smooth(clamp((Math.abs(centre - lakeHeight) - 0.07) / 0.52))
-    for (const { part, twin, material } of twins) {
+    for (const { part, twin, mask, material } of twins) {
+      mask.visible = winter
       twin.material = winter ? frost : material
       twin.visible = part.visible
       twin.matrix.multiplyMatrices(glass, part.matrixWorld)

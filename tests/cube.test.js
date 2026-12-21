@@ -289,7 +289,7 @@ test('five seals open the door at the far end of the sky', () => {
       walk('mirror')
       swing('dial', 2)
       walk('court')
-      swing('stair', 2)
+      swing('stair', 3)
       state.view = 1
       walk('wheel')
       state.view = 3
@@ -304,9 +304,8 @@ test('five seals open the door at the far end of the sky', () => {
       walk('wheel')
       state.view = 1
       walk('court')
-      swing('stair', -2)
+      swing('stair', -3)
       walk('mirror')
-      swing('dial', -2)
       state.view = 2
       walk('boards')
     }

@@ -42,7 +42,7 @@ Operate any visible handle as soon as Minoky stops walking. A grip that would mo
 - **The Taj Mahal** — Drag the ball on the tall mast to raise or lower the mint lift. Minoky can ride on the upper deck or on the underside of its reflection. Line up the middle stop to board or leave. Drag the lantern to aim the ray.
 - **The Cube** — Tap the three brass bars on a grip for a quarter turn, or drag them in either direction. Bring a stage upright in front of the terrace. When the gangway extends, tap the opening to enter. Each lit dot above a grip records a seal. Sky displays all five.
 - **Inside a stage** — Tap the red stripe at the entrance to leave. As Minoky reaches the last slab, the same opening reveals the terrace.
-- **Winter** — Turn the camera until two rust-red edges meet and turn gold. Tap beyond the join to cross it. Both brass handles work from the start. Drag a knob or tap it repeatedly to move one stop at a time. Watch how the stairs and drawbridge turn the same wheel.
+- **Winter** — Turn the camera until two rust-red edges meet in a fine white line. Tap beyond the join to cross it. The upper handle unfolds the stairs. The submerged handle turns the wheel. Drag either handle or tap it to move one stop at a time.
 
 <details>
 <summary>Walkthrough</summary>
@@ -81,12 +81,12 @@ Operate any visible handle as soon as Minoky stops walking. A grip that would mo
 
 Start from the arrival view. Each arrow means a quarter turn of the camera in the direction shown. Use the arrow keys or drag horizontally for about half a screen.
 
-1. **The wharf** — Turn **← ←** to line up the wharf and the balcony. Leave the drawbridge flat and cross to the gallery behind it. The level stair stops short of the gallery.
-2. **The reflection** — Turn **←**. Tap the upper brass knob once to lower the stairs. Follow the gallery around the bend and down through the ice. Slide the submerged knob to the opposite end. The drawbridge folds up. Walk along the underside of the gallery, around the second bend and up the stairs to the court.
-3. **The wheel** — Turn **→ →** to see the entire flight. Raise the stairs through both stops. Eight stone steps fan out around the spindle as the wheel swings level. Climb to the top landing. Turn **← ←** to line up the last step with the bridge and cross the wheel.
-4. **The vault** — Turn **←** to see the outer curve. Follow it down through the ice to the end of the submerged path. Turn **←** again. Look through the smaller round opening to see the path meet the underside of the cantilever. Curl around its edge to reach the roof. Turn **→** and slide the yellow switch to light the seal.
+1. **The wharf** — Turn **← ←** to line up the wharf and the balcony. Cross the white seam onto the fixed gallery. The level stair stops short of the gallery.
+2. **The reflection** — Turn **←**. Tap the upper steel knob once to lower the stairs. Follow the gallery around the bend and down through the ice. Slide the submerged knob to the opposite end. The wheel turns until its bridge lies flat. Walk along the underside of the gallery, around the second bend and up the stairs to the court.
+3. **The wheel** — Turn **→ →** to see the entire flight. Move the upper knob to the third stop to raise the stairs. Climb to the top landing. Tap the knob once more to fan out eight stone steps. Turn **← ←** to line up the last step with the bridge and cross the wheel.
+4. **The vault** — Turn **←** to see the outer curve. Follow it down through the ice to the end of the submerged path. Turn **←** again. Look through the smaller round opening to see the path meet the underside of the cantilever. Tap the rust-coloured disc on the roof. It sinks with a click when Minoky reaches it. Turn **→** and tap the lever or pull it up. The white bulb lights when the seal is set.
 
-**Back to the theatre** — Leave the switch on. Turn **←** and follow the curved wall back to the wheel. Turn **← ←** and cross to the court. Lower the stairs all the way. Retrace the submerged gallery and return the lower knob to its starting position. Turn **→** to align the balcony with the wharf. Cross the drawbridge and tap the red stripe to leave through the same door.
+**Back to the theatre** — Leave the switch on. Turn **←** and follow the curved wall back to the wheel. Turn **← ←** and cross to the court. Lower the stairs all the way. Retrace the submerged gallery. The wheel can stay level. Turn **→** to align the balcony with the wharf. Cross the white seam and tap the red stripe to leave through the same door.
 
 </details>
 
@@ -122,7 +122,7 @@ The Ascent sets the visual and technical baseline. Use concept images to explore
 - `src/cube.js` defines the staircase, the six stage orientations, the five seals and the exit condition. The cube has 24 orientations. The gangway connects to a stage only when the cube is at rest and the front stage is upright.
 - `src/gyro.js` projects each grip into the camera view and maps a drag onto its plane of rotation. `src/rubik.js` builds the terrace, cube, gangway and stage scenery. `src/formwork.js` supplies the board marks and grain shared by Winter and the theatre.
 - During the crossing from the Taj, `src/portal.js` keeps the faces opaque. Once the camera reaches the overview, `src/motion.js` fades in the stage previews over 0.6 seconds. Starting The Cube from **Levels** shows the previews immediately.
-- `src/winter.js` defines the three perspective joins, the local gravity changes and the links between both brass rails, the folding stairs, the drawbridge and the wheel. `src/arcade.js` cuts the two openings along the camera’s line of sight. `src/frost.js` builds the palace and mirrors the moving parts across the ice. Where the path follows a reflection, the reflected mesh serves as the walking surface. `src/tread.js` follows the local floor normal through the curved walls and samples the individual treads under each paw, in either direction.
+- `src/winter.js` defines the three perspective joins, the local gravity changes and the independent stair and wheel controls. `src/toggle.js` builds the lever and bulb on the roof. `src/arcade.js` cuts the two openings along the camera’s line of sight. `src/frost.js` builds the palace and mirrors the moving parts across the ice. Where the path follows a reflection, the reflected mesh serves as the walking surface. `src/tread.js` follows the local floor normal through the curved walls and samples the individual treads under each paw, in either direction.
 
 ### Minoky and rendering
 
