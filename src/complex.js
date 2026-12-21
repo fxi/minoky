@@ -11,7 +11,7 @@ import {
   gripPosition,
   clamp,
 } from './level.js'
-import { masonry, canvasMap, flat, glowMap, halo } from './materials.js'
+import { gripFeedback, masonry, canvasMap, flat, glowMap, halo } from './materials.js'
 
 const rust = ['#a97554', '#594132', '#d09470']
 const dark = ['#1d191a', '#100e0f', '#403732']
@@ -392,11 +392,14 @@ export function buildComplex(city, concrete, oxide) {
   stone.finish()
   lamps.finish()
   lighting.finish()
-  return (time, { fold, node, view }) => {
+  const depress = gripFeedback(carriage)
+  return (time, { fold, node, view, locks }) => {
+    const pressure = depress(locks?.slider)
+    carriage.position.z = rz - pressure * 0.096
     const active = node === 'left'
     carriage.position.y = top - railTravel * fold
     socket.material.opacity = fold === 1 ? 0.93 : 0.25
-    handleLight.material.opacity = active && fold !== 1 ? 0.39 + 0.19 * Math.sin(3 * time) : 0.12
+    handleLight.material.opacity = pressure > 0.5 ? 0 : active && fold !== 1 ? 0.39 + 0.19 * Math.sin(3 * time) : 0.12
     plate.position.y = 0.023 + ly - (active ? 0.012 : 0)
     pulse.material.opacity = active && fold !== 1 ? 0.42 : 0.16
     indicator.color.set(fold === 1 ? 0x8e4d29 : active ? 0xffcf72 : 0xff7024)

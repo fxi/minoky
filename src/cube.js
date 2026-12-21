@@ -136,7 +136,7 @@ export function stageEdges(world, mechanism) {
 // is pulled across its own face: the die turns about the axis that lies
 // along the nearest edge. Positions are given for the die at rest, from
 // its centre, so the same list serves whatever stage is on a face.
-const lipAt = (die.opening + die.size - 1.2) / 4
+export const lipAt = (die.opening + die.size - 1.2) / 4
 const turns = {
   spin: (v, [x, y, z], [c, s]) => [x * c - z * s, y, x * s + z * c],
   tip: (v, [x, y, z], [c, s]) => [x, y * c - z * s, y * s + z * c],

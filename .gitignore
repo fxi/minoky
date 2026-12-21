@@ -2,8 +2,6 @@
 node_modules/
 dist/
 .test-results/
-_ref_design/prototype/
-_ref_design/etudes/*
-!_ref_design/etudes/prompts.md
+/_ref_design/
 __pycache__/
 *.blend[0-9]*

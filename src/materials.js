@@ -138,3 +138,35 @@ export function masonry(root, map = stoneMap(), brightness = 1, shade) {
   }
   return { place, block, finish }
 }
+
+// Grip meshes have their own geometry but often share a material with
+// the building. Tint only the grip, preserving its baked light and shade.
+export function gripFeedback(grip) {
+  const graphite = new T.Color(0x555459)
+  const tint = []
+  grip.traverse((mesh) => {
+    if (!mesh.isMesh) return
+    const colors = mesh.geometry.attributes.color
+    if (colors) {
+      const base = colors.array.slice()
+      const neutral = base.map((v) => 0.055 + 0.03 * v)
+      tint.push((t) => {
+        for (let i = 0; i < base.length; i++)
+          colors.array[i] = base[i] + (neutral[i] - base[i]) * t
+        colors.needsUpdate = true
+      })
+    } else {
+      const base = mesh.material.color.clone()
+      tint.push((t) => mesh.material.color.copy(base).lerp(graphite, t))
+    }
+  })
+  let last = 0
+  return (latch) => {
+    const depth = Math.round((latch?.depth ?? 0) * 100) / 100
+    if (last !== depth) {
+      for (const update of tint) update(depth)
+      last = depth
+    }
+    return depth + 0.42 * Math.sin(Math.PI * (latch?.press ?? 0))
+  }
+}

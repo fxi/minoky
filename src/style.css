@@ -53,14 +53,22 @@ canvas {
   background: #ffffff;
   box-shadow: 0 0 5px #ffffffcc;
 }
-/* Polar night inside the winter stage: the edges sink into deep blue. */
+#world[data-scene='cube'][data-stage='cube'] #mist {
+  background: linear-gradient(transparent 74%, #58423a66 106%),
+    radial-gradient(ellipse at 50% 43%, transparent 59%, #4c392d33);
+}
+#world[data-scene='cube'][data-stage='cube'] #motes i {
+  background: #fff1c6;
+  box-shadow: 0 0 5px #ffd69799;
+}
+/* The corners of the frozen lake fall into charcoal. */
 #world[data-scene='cube'][data-stage='winter'] #mist {
-  background: linear-gradient(transparent 72%, #0a174033 90%, #060d2a99 104%),
-    radial-gradient(ellipse at 50% 46%, transparent 56%, #060c2666);
+  background: linear-gradient(transparent 72%, #211e2124 90%, #110f1099 104%),
+    radial-gradient(ellipse at 50% 46%, transparent 56%, #38282044);
 }
 #world[data-scene='cube'][data-stage='winter'] #motes i {
-  background: #eaf8ff;
-  box-shadow: 0 0 6px #9fe3ffcc;
+  background: #fffaf0;
+  box-shadow: 0 0 6px #ffffffaa;
 }
 /* Dawn over the water: a pale veil at the edges instead of a dark one. */
 #world[data-scene='taj'] #mist {

@@ -9,7 +9,7 @@ import { buildMausoleum } from './mausoleum.js'
 import { buildLagoon } from './lagoon.js'
 import { buildCube, buildStage, buildVoid, stageSky } from './rubik.js'
 import { inner } from './cube.js'
-import { mirrorX } from './frost.js'
+import { lakeHeight } from './winter.js'
 import { createPortal } from './portal.js'
 import { doors } from './worlds.js'
 import { origin } from './taj.js'
@@ -47,7 +47,7 @@ export async function createStage() {
     group.visible = false
     scene.add(group)
     const sky = stageSky(world)
-    skies[world] = () => sky
+    skies[world] = typeof sky === 'function' ? sky : () => sky
   }
   const portal = createPortal(
     scene,
@@ -95,24 +95,29 @@ export async function createStage() {
   echo.visible = false
   traveller.add(echo)
   const mirror = new T.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * origin[1], 0)
-  const ice = new T.Matrix4()
+  const ice = new T.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * lakeHeight, 0)
   const [tajDoor] = doors.filter((door) => door.back === 'taj')
+  // At the ice line the two bodies occupy the same space. Dissolve
+  // only the reflected silhouette while their centres pass each other.
+  const frost = new T.MeshBasicMaterial({ color: 0x191920, transparent: true, depthWrite: false })
   let twins
   function reflect(cat, parts, state) {
     twins ??= parts.map(([part, material]) => {
       const twin = new T.Mesh(part.geometry, material)
       twin.matrixAutoUpdate = false
       echo.add(twin)
-      return { part, twin }
+      return { part, twin, material }
     })
     const crossing = state.passage?.door === tajDoor
-    // In winter the mirror stands upright and moves.
-    const upright = state.world === 'winter' && !state.passage
-    echo.visible = upright || ((state.world === 'taj' || crossing) && cat.position.z < tajDoor.z)
+    const winter = state.world === 'winter' && !state.passage
+    echo.visible = winter || ((state.world === 'taj' || crossing) && cat.position.z < tajDoor.z)
     if (!echo.visible) return
-    const glass = upright ? ice.makeScale(-1, 1, 1).setPosition(2 * mirrorX(state.mechanism), 0, 0) : mirror
+    const glass = winter ? ice : mirror
     cat.updateWorldMatrix(true, true)
-    for (const { part, twin } of twins) {
+    const centre = shadowUp.set(0, 0.43, 0).applyQuaternion(cat.quaternion).y + cat.position.y
+    frost.opacity = 0.58 * smooth(clamp((Math.abs(centre - lakeHeight) - 0.07) / 0.52))
+    for (const { part, twin, material } of twins) {
+      twin.material = winter ? frost : material
       twin.visible = part.visible
       twin.matrix.multiplyMatrices(glass, part.matrixWorld)
     }
@@ -121,13 +126,13 @@ export async function createStage() {
   const flatAlign = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2)
 
   const light = (world) => Number(world !== 'ascent')
-  function animate(time, state, { scene: cat, paws, parts }, pose, camera) {
+  function animate(time, state, { scene: cat, paws, parts }, pose, camera, bias = 0) {
     mechanism(time, state)
     if (!state.preview) {
       sanctuary.update(time, state)
       mausoleum.update(time, state)
       frame.update(time, state)
-      if (state.mechanism) for (const set of sets) set.update(state)
+      if (state.mechanism) for (const set of sets) set.update(state, cat, camera, time, bias)
     }
     if (state.world !== 'ascent') groups[state.world].updateMatrixWorld()
     if (parts) reflect(cat, parts, state)

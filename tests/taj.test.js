@@ -8,7 +8,6 @@ import {
   tajRoute,
   lightPath,
   liftTop,
-  canMoveLift,
   plan,
   deck,
 } from '../src/taj.js'
@@ -160,11 +159,12 @@ test('full walkthrough: into the reflection, across the lift twice over, up the 
   // Raise the lift to the banks. Its reflection sinks to the deep floors.
   m.slide('span', 1)
   assert.equal(m.state.mechanism.span, 1)
-  const midway = { ...tajAllEdges.find((e) => e.from === 'deepE' && e.to === 'deepW'), t: 0.5 }
-  assert.equal(canMoveLift(midway), false)
+  const midway = { ...tajAllEdges.find((e) => e.carrier === 'mirrorLift'), t: 0.5 }
   assert.equal(m.tap(midway), true)
   m.finishWalk()
-  assert.equal(m.motion.engage('span'), false)
+  m.slide('span', 1)
+  assert.equal(m.tap('deepW'), false)
+  m.slide('span', -1)
 
   // Cross under the lift and climb the underside of the west stairs.
   let lowest = Infinity
@@ -220,7 +220,7 @@ test('full walkthrough: into the reflection, across the lift twice over, up the 
 
 test('the east wall mirrors the west one and both stairs can be walked from the top', () => {
   const m = setup()
-  m.state.mechanism.span = 1
+  m.slide('span', 1)
   m.state.node = 'bankW'
   m.cat.scene.position.set(...tajPoints.bankW)
   let sideways = false
@@ -253,3 +253,48 @@ test('the doorway behind the quay is the chapel door of The Cloister', () => {
   assert.equal(taj.state.mechanism.crank, 2)
   assert.equal(taj.tap('upper'), true)
 })
+
+for (const [face, bank] of [['lift', 'bank'], ['mirrorLift', 'deep']]) {
+  test('the ' + face + ' carries Minoky and only joins the banks at the middle detent', () => {
+    const m = setup()
+    const p = m.cat.scene.position
+    m.slide('span', 1)
+    m.state.node = bank + 'E'
+    p.copy(point(m.state.node))
+    const home = p.clone()
+    m.slide('span', -1)
+    assert.ok(p.equals(home))
+    assert.equal(m.tap(face + 'E'), false)
+    m.slide('span', 1)
+    const part = { ...tajAllEdges.find((e) => e.carrier === face), t: 0.38 }
+    assert.ok(m.tap(part))
+    m.finishWalk()
+    const start = p.clone()
+    const check = (span) => {
+      const expected = water + (face === 'lift' ? liftTop(span) : plan.thickness - liftTop(span))
+      assert.ok(Math.abs(p.y - expected) < 1e-8)
+      assert.equal(p.x, start.x)
+      assert.equal(p.z, start.z)
+      assert.deepEqual(p.toArray(), m.motion.pose.position)
+    }
+    assert.ok(m.motion.engage('span'))
+    for (const delta of [0.53, 0.24, -0.88]) {
+      m.motion.drag(delta)
+      check(1 + delta)
+    }
+    m.motion.release(true)
+    check(1)
+    m.slide('span', -1)
+    check(0)
+    assert.equal(m.tap(bank + 'W'), false)
+    assert.ok(m.tap(face + 'W'))
+    m.finishWalk()
+    m.slide('span', 2)
+    assert.ok(Math.abs(p.y - water - (face === 'lift' ? 6 : plan.thickness - 6)) < 1e-8)
+    assert.equal(m.tap(bank + 'W'), false)
+    m.slide('span', -1)
+    assert.ok(m.tap(bank + 'W'))
+    m.finishWalk()
+    assert.ok(p.distanceTo(point(bank + 'W')) < 1e-8)
+  })
+}

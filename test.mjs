@@ -3,7 +3,7 @@ import { createServer } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import * as C from './src/cube.js'
-import * as W from './src/winter.js'
+import { lakeHeight } from './src/winter.js'
 
 await mkdir('.test-results', { recursive: true })
 const vite = await createServer({ server: { host: '127.0.0.1', port: 5182, hmr: false } })
@@ -174,6 +174,14 @@ try {
     // Raise the lift until its belly joins the two reflected floors.
     await slide('span', 1)
     await shot('taj-lift')
+    await click('mirrorLiftE')
+    await wait('mirrorLiftE')
+    const ride = await status()
+    assert.equal(ride.handles.span.mode, 'carrier')
+    await slide('span', 0)
+    assert.ok(Math.abs((await status()).world[1] - ride.world[1] - 3) < 1e-5)
+    await shot('taj-ride')
+    await slide('span', 1)
     await click('shoalEdge')
     await wait('shoalEdge')
     // From behind, the reflected pad meets the high gallery.
@@ -290,44 +298,78 @@ try {
       }
       assert.equal((await status()).view, view)
     }
-    // Winter: up the free flight, into the mirror for the frozen one, out
-    // on the balcony, then down the seam to the seal in the reflection.
     const winterWalk = async () => {
       const go = async (node) => {
         await click(node)
+        await idle()
+        assert.equal((await status()).node, node, 'walk to ' + node)
+      }
+      const join = async (view, a, b) => {
+        await turn(view)
+        await aligned(a, b)
+        await shot('winter-' + a)
+      }
+      const descend = async (node, key) => {
+        await click(node)
+        await page.waitForFunction((height) => {
+          const { moving, world } = window.minoky()
+          return moving && Math.abs(world[1] - height) < 0.14
+        }, lakeHeight)
+        await page.screenshot({ path: '.test-results/' + prefix + '-winter-' + key + '.png' })
         await wait(node)
       }
+      for (const key of ['stair', 'dial']) assert.equal((await status()).handles[key].mode, 'free')
       await shot('winter-arrival')
-      await go('loft')
-      await shot('winter-loft')
-      await slide('pane', 2)
-      await shot('winter-contact')
-      await go(W.twin(2, 'high'))
-      await shot('winter-mirror')
-      await go('spur')
-      await shot('winter-balcony')
+      await go('quay')
+      await join(2, 'quay', 'balcony')
+      await go('middle')
       await turn(1)
-      await aligned('spur', 'pierIn')
-      await shot('winter-crossing')
-      await go('pierOut')
-      await shot('winter-pier')
-      await slide('pane', 1)
-      await turn(2)
-      await shot('winter-view2')
+      await page.touchscreen.tap(...(await status()).handles.stair.knob)
+      await idle()
+      assert.equal((await status()).mechanism.stair, 0)
+      await shot('winter-stair')
+      await descend('mirror', 'ice-line')
+      await shot('winter-mirror')
+      await slide('dial', 2)
+      await go('court')
       await turn(3)
-      await aligned('pierOut', W.twin(1, 'apse'))
-      await shot('winter-landing')
-      await go(W.twin(1, 'centre'))
+      await slide('stair', 2)
+      await shot('winter-high')
+      await go('high')
+      await join(1, 'spur', 'rim')
+      await go('toe')
+      await click('spur')
+      await idle()
+      const seam = await status()
+      assert.ok(['spur', 'rim'].includes(seam.node))
+      for (const key of ['stair', 'dial']) assert.equal(seam.handles[key].mode, 'locked')
+      await shot('winter-fan')
+      await go('wheel')
+      for (const key of ['stair', 'dial']) {
+        const { mode, knob } = (await status()).handles[key]
+        assert.equal(mode, 'locked')
+        await page.touchscreen.tap(...knob)
+        await idle()
+        assert.equal((await status()).mechanism[key], 2)
+      }
+      await turn(0)
+      await shot('winter-ring')
+      await descend('abyss', 'well')
+      await join(3, 'abyss', 'vault')
+      await go('centre')
+      await turn(0)
       await slide(C.seal('winter'), 1)
       await shot('winter-sealed')
-      // The end of the footbridge and the end of the aisle are one place
-      // on screen, so aim for its other end.
-      await go('pierIn')
+      await turn(3)
+      await go('wheel')
       await turn(1)
-      await go('high')
-      await turn(0)
-      await slide('pane', 2)
+      await go('court')
+      await slide('stair', 0)
+      await go('mirror')
+      await slide('dial', 0)
+      await turn(2)
       await go('boards')
+      await turn(0)
       await shot('winter-home')
       await leave()
     }
@@ -386,11 +428,7 @@ try {
           for (const view of [1, 2, 3]) {
             await enter(world)
             await turn(view)
-            if (view === 2) {
-              // The grip projects over the exit here. Drags still slide it.
-              await slide('pane', 1)
-              await slide('pane', 2)
-            }
+            assert.equal((await status()).mechanism[C.seal('winter')], 1)
             await leave()
           }
         }

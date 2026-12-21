@@ -35,11 +35,14 @@ Keep **Settings → Pages → Source** set to **GitHub Actions**. The project in
 
 ### Moving the scenery
 
-- **The Ascent** — Pull the metal grip down to unfold the stairs. Push it up to retract them. The grip locks while Minoky is on the steps.
-- **The Cloister** — Drag the black ball on the central drum along its slot. It settles at one of three stops and locks while Minoky stands on a moving piece.
-- **The Taj Mahal** — Drag the black ball on the tall mast to move the mint lift between its three stops. Drag the lantern up or down to aim the ray. The lift locks while Minoky stands on either of its faces.
-- **The Cube** — Tap a grip marked with three yellow lines for a quarter turn, or drag it in either direction. Bring a stage upright in front of the terrace. When the gangway extends, tap the opening to enter.
-- **Inside a stage** — Tap the red stripe at the entrance to leave. As Minoky reaches the last slab, a portal opens onto a live view of the terrace. In Winter, drag the grip on the mirror post nearest the entrance to move the glass between three stops.
+Operate any visible handle as soon as Minoky stops walking. A grip that would move the ground out from under her sinks into its slot and turns graphite. It clicks back into place once she steps clear. The lift can carry her. A victory switch only works when she reaches its plate.
+
+- **The Ascent** — Pull the metal grip down to unfold the stairs. Push it up to retract them.
+- **The Cloister** — Drag the ball on the drum to one of three stops. The beam and the sliding stairs share the same handle.
+- **The Taj Mahal** — Drag the ball on the tall mast to raise or lower the mint lift. Minoky can ride on the upper deck or on the underside of its reflection. Line up the middle stop to board or leave. Drag the lantern to aim the ray.
+- **The Cube** — Tap the three brass bars on a grip for a quarter turn, or drag them in either direction. Bring a stage upright in front of the terrace. When the gangway extends, tap the opening to enter. Each lit dot above a grip records a seal. Sky displays all five.
+- **Inside a stage** — Tap the red stripe at the entrance to leave. As Minoky reaches the last slab, the same opening reveals the terrace.
+- **Winter** — Turn the camera until two rust-red edges meet and turn gold. Tap beyond the join to cross it. Both brass handles work from the start. Drag a knob or tap it repeatedly to move one stop at a time. Watch how the stairs and drawbridge turn the same wheel.
 
 <details>
 <summary>Walkthrough</summary>
@@ -74,20 +77,24 @@ Keep **Settings → Pages → Source** set to **GitHub Actions**. The project in
 4. Enter Winter and follow the route below to set its seal.
 5. Bring Sky upright and enter. Each seal lights one lamp above the far door. With all five lit, walk through the door to complete The Cube and return to the start of The Ascent.
 
-**Winter** has a frozen staircase and a frozen seal. Both are accessible in the mirror. Start from the arrival view. Each arrow press below turns the camera by one quarter turn. On a touchscreen, drag about half a screen width in the direction of the arrow and release.
+**Winter — The Palace of Mirrors**
 
-1. Climb the open flight to the first landing. Slide the mirror towards the hall until it touches the landing.
-2. Walk into the reflection and climb the second flight. Come back through the mirror on the upper level and walk to the tip of the balcony.
-3. Press **→** once. The balcony lines up with the footbridge. Walk to the far end of the bridge.
-4. Slide the mirror to its middle stop and press **→** twice. The bridge now meets the reflected aisle. Walk to the round plate in the reflection and slide the yellow knob until the lamp lights.
-5. Tap the opposite end of the footbridge to walk back across it. Press **←** twice and walk back to the upper landing via the balcony.
-6. Press **←** once. Slide the mirror back against the hall. Walk down through the reflection to the entrance and tap the red stripe to return to the terrace.
+Start from the arrival view. Each arrow means a quarter turn of the camera in the direction shown. Use the arrow keys or drag horizontally for about half a screen.
+
+1. **The wharf** — Turn **← ←** to line up the wharf and the balcony. Leave the drawbridge flat and cross to the gallery behind it. The level stair stops short of the gallery.
+2. **The reflection** — Turn **←**. Tap the upper brass knob once to lower the stairs. Follow the gallery around the bend and down through the ice. Slide the submerged knob to the opposite end. The drawbridge folds up. Walk along the underside of the gallery, around the second bend and up the stairs to the court.
+3. **The wheel** — Turn **→ →** to see the entire flight. Raise the stairs through both stops. Eight stone steps fan out around the spindle as the wheel swings level. Climb to the top landing. Turn **← ←** to line up the last step with the bridge and cross the wheel.
+4. **The vault** — Turn **←** to see the outer curve. Follow it down through the ice to the end of the submerged path. Turn **←** again. Look through the smaller round opening to see the path meet the underside of the cantilever. Curl around its edge to reach the roof. Turn **→** and slide the yellow switch to light the seal.
+
+**Back to the theatre** — Leave the switch on. Turn **←** and follow the curved wall back to the wheel. Turn **← ←** and cross to the court. Lower the stairs all the way. Retrace the submerged gallery and return the lower knob to its starting position. Turn **→** to align the balcony with the wharf. Cross the drawbridge and tap the red stripe to leave through the same door.
 
 </details>
 
 ## Art direction
 
-[Contact sheet](./_ref_design/planche.jpg) · [Original sketch](./_ref_design/study_design.png) · [Image prompts](./_ref_design/etudes/prompts.md) · [Game design](./specs_game_minoky_draft.md)
+[Game design](./specs_game_minoky_draft.md)
+
+Local studies, prompts and in-game captures live in `_ref_design/`. Git ignores that directory.
 
 ### Baseline for future levels
 
@@ -104,6 +111,7 @@ The Ascent sets the visual and technical baseline. Use concept images to explore
 
 - `src/menu.js` lists the levels in play order. The six stages of The Cube share one entry and one completion flag. The title screen frames Minoky in front of the doorway with a dedicated camera.
 - `src/worlds.js` registers paths, controls, camera framing and doorways. `src/navigation.js` splits paths at the chosen stops. `src/motion.js` moves Minoky along connected edges and handles crossings.
+- `src/controls.js` checks which moving parts support Minoky and drives grip feedback. `src/taj.js` updates the lift endpoints for both decks. Only the boarding edges disconnect while the lift is away.
 - `src/portal.js` renders the destination through each opening. The camera follows Minoky down to the threshold and pulls back in the destination world. The return portal inside a stage opens only as Minoky approaches the exit on her way out.
 - `src/level.js` defines the paths and crossing conditions of The Ascent. `src/complex.js` and `src/shafts.js` build the industrial complex and surrounding towers. The renderer caches the tower view while the camera is stationary.
 - `src/cloister.js` defines the two arcs that carry Minoky onto and off the wall, the perspective crossing and the three slider stops. `src/concrete.js` supplies the materials and shapes used by `src/sanctuary.js` and `src/aqueducts.js`.
@@ -112,9 +120,9 @@ The Ascent sets the visual and technical baseline. Use concept images to explore
 ### The Cube
 
 - `src/cube.js` defines the staircase, the six stage orientations, the five seals and the exit condition. The cube has 24 orientations. The gangway connects to a stage only when the cube is at rest and the front stage is upright.
-- `src/gyro.js` projects each grip into the camera view and maps a drag onto its plane of rotation. `src/rubik.js` builds the terrace, cube, gangway and stage scenery.
+- `src/gyro.js` projects each grip into the camera view and maps a drag onto its plane of rotation. `src/rubik.js` builds the terrace, cube, gangway and stage scenery. `src/formwork.js` supplies the board marks and grain shared by Winter and the theatre.
 - During the crossing from the Taj, `src/portal.js` keeps the faces opaque. Once the camera reaches the overview, `src/motion.js` fades in the stage previews over 0.6 seconds. Starting The Cube from **Levels** shows the previews immediately.
-- `src/winter.js` defines the sliding mirror, the reflected paths and the two camera angles that connect the balcony, footbridge and reflected aisle. `src/frost.js` builds the ice palace. The mirror locks while Minoky is in the reflection or crossing the glass.
+- `src/winter.js` defines the three perspective joins, the local gravity changes and the links between both brass rails, the folding stairs, the drawbridge and the wheel. `src/arcade.js` cuts the two openings along the camera’s line of sight. `src/frost.js` builds the palace and mirrors the moving parts across the ice. Where the path follows a reflection, the reflected mesh serves as the walking surface. `src/tread.js` follows the local floor normal through the curved walls and samples the individual treads under each paw, in either direction.
 
 ### Minoky and rendering
 
@@ -148,7 +156,7 @@ Use `--quick` to speed up animations. Combine `--landscape` with `--cloister`, `
 - Serve `dist/` over HTTPS at the intended path. Measure frame rate during rotations, stair deployment and the crossing on an iPhone and a mid-range Android phone. Aim for at least 30 fps, ideally 60. Check pinch zoom, wake from sleep and silent mode.
 - Give three to five people the fullscreen game without instructions or a walkthrough. Observe their first gesture, discovery of rotation, first crossing, discovery of the sliders, sticking points and any interventions. Afterwards, ask them to explain how the bridge connects.
 - Record device model, browser, frame rate, any loss of sight of Minoky and moments of hesitation. Use these observations to guide the look and layout of future levels.
-- Watch first attempts at The Cube. Check whether players recognise the grips, understand when the gangway extends and find the return stripe. Watch the camera pull back after each crossing and check that the previous world stays out of view. In Winter, check the mirror and both footbridge crossings from a phone screen.
+- Watch first attempts at The Cube. Check whether players recognise the grips, understand when the gangway extends and find the return stripe. Watch the camera pull back after each crossing and check that the previous world stays out of view. In Winter, check all three alignments in both directions, including stops at the edges. Try reversing both handles mid-stroke and watch the silhouettes meet at the ice line.
 - Time first attempts at The Taj Mahal. The target is three to four minutes. Check whether players read the reflection as walkable, find the rear-view seam and connect the lift with the blocked ray. At phone size Minoky is small in this level. Check that the seams remain readable without zooming.
 - Time first attempts at The Cloister. Check whether players discover the ball, read the slots in the wall as a staircase and expect Minoky to walk up the wall.
 

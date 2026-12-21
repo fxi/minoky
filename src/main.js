@@ -9,6 +9,8 @@ import { pickPath, location as whereabouts } from './navigation.js'
 import { endingDuration } from './cloister.js'
 import { worlds } from './worlds.js'
 import { cubePoints, levelOf } from './cube.js'
+import { controlMode } from './controls.js'
+import { coatDepth } from './winter.js'
 import { lightPath } from './taj.js'
 import {
   places,
@@ -175,10 +177,16 @@ async function play() {
     camera.lookAt(center)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    stage.animate(time, state, cat, motion.pose, camera)
-    cat.visibility(stage.groups[state.world], eye, camera, approach > 0.45)
+    // Keep the physical pose for the shadow and reflection, then give
+    // the coat the depth of the front lip for this render only.
+    const bias = state.world === 'winter' && camera.isOrthographicCamera
+      ? coatDepth(catPos, eye, motion.pose.up, state.mechanism) : 0
+    stage.animate(time, state, cat, motion.pose, camera, bias)
+    if (bias) catPos.addScaledVector(eye, bias)
+    cat.visibility(stage.groups[state.world], eye, camera, state.world === 'winter' || approach > 0.45)
     mist.style.opacity = motes.style.opacity = 1 - approach
     notice(approach)
+    return bias
   }
 
   const chest = new T.Vector3()
@@ -260,7 +268,9 @@ async function play() {
   }
 
   function settle(index) {
-    snap = { index, from: angle, start: time }
+    const remaining = Math.abs(angleFor(index) - angle) / turn
+    const duration = state.world === 'winter' ? clamp(0.8 * remaining, 0.16, 0.8) : 0.32
+    snap = { index, from: angle, start: time, duration }
     cat.look()
   }
 
@@ -336,17 +346,8 @@ async function play() {
       const { control } = gesture.element
       const tapped = e.type === 'pointerup' && !gesture.drag &&
         Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) <= 7
-      // From behind the winter hall the mirror grip can cover the red
-      // threshold. A tap here still exits, while a drag moves the mirror.
-      const exit = tapped && control.kind === 'pane' &&
-        project(motion.points.sill).distanceTo(new T.Vector2(gesture.x, gesture.y)) <= Math.max(10, px * 0.65)
-      if (exit) {
-        motion.release(true)
-        motion.tap('sill')
-      } else {
-        if (e.type === 'pointerup') motion.drag(gesture.control(e.clientX, e.clientY))
-        motion.release(e.type !== 'pointerup', tapped && control.tapStep && (control.step ?? 1))
-      }
+      if (e.type === 'pointerup') motion.drag(gesture.control(e.clientX, e.clientY))
+      motion.release(e.type !== 'pointerup', tapped && control.tapStep && (control.step ?? 1))
     } else if (!gesture.element) {
       if (gesture.drag && !blocked(true) && !gesture.pinch)
         settle(Math.round((angleFor(0) - angle) / turn))
@@ -462,7 +463,7 @@ async function play() {
     }
     time += dt
     if (snap) {
-      const t = clamp((time - snap.start) / 0.32)
+      const t = clamp((time - snap.start) / snap.duration)
       angle = T.MathUtils.lerp(snap.from, angleFor(snap.index), smooth(t))
       if (t === 1) {
         state.view = viewFor(snap.index)
@@ -486,8 +487,9 @@ async function play() {
         state.world === 'ascent' && state.node === 'left' && !motion.walking && !state.passage
       railFocus = clamp(railFocus + ((onPlate ? 1 : -1) * dt) / 0.91)
     }
-    frame(yaw)
+    const bias = frame(yaw)
     stage.portal.draw(renderer, camera, state.passage, time, false, state.world, state)
+    if (bias) cat.scene.position.fromArray(motion.pose.position)
     // The camera can enter before the walk ends. Match this frame's weather
     // and ambience without advancing level progress ahead of Minoky.
     const world = stage.portal.world
@@ -515,7 +517,7 @@ async function play() {
           .filter(({ control }) => !control.shown || control.shown(state))
           .map(({ control, knob, start, end }) => [
           control.kind,
-          { knob: knob.toArray(), start: start.toArray(), end: end.toArray(), range: control.range },
+          { mode: controlMode(state, control.kind), knob: knob.toArray(), start: start.toArray(), end: end.toArray(), range: control.range },
         ])
       ),
       lit: state.world === 'taj' && lightPath(state.mechanism).lit,

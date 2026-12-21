@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu'
 import { steps, radius, rise, treadDepth, clamp, smooth } from './level.js'
 import { cloisterPoints, sliderPosition, sliderTravel } from './cloister.js'
-import { arch, flat, glowMap, halo } from './materials.js'
+import { gripFeedback, arch, flat, glowMap, halo } from './materials.js'
 import {
   concreteMap,
   caster,
@@ -246,6 +246,7 @@ export function buildSanctuary(root) {
   )
   ball.position.set(sx, topY, sz + 0.12)
   root.add(ball)
+  const depress = gripFeedback(ball)
 
   // 8. Gravity-shift monolith: concave fillet, vertical walk, convex crest.
   const [csx, csy, csz] = cloisterPoints.curveStart
@@ -518,6 +519,7 @@ export function buildSanctuary(root) {
     beamGroup.position.x = dx + smooth(clamp(extend)) * 2.2
     beamTipMat.color.set(extend > 0.98 ? 0xffe3a8 : 0x627aa3)
 
+    ball.position.z = sz + 0.12 - 0.16 * depress(state.locks?.crank)
     ball.position.y = topY - (sliderTravel * c) / 2
     const snapped = Math.round(c)
     notchMats.forEach((mat, i) => {

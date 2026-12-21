@@ -1,3 +1,4 @@
+import { onSealPlate } from './controls.js'
 import { angleFor, turn } from './level.js'
 import { cubePoints, die, facing, grips, seal, sealed, sealKnob } from './cube.js'
 
@@ -47,6 +48,8 @@ export const sealControl = (world) => ({
   range: 1,
   reach: [18, 0.5],
   at: sealKnob,
+  station: 'centre',
+  shown: onSealPlate,
   value: (state) => state.mechanism[seal(world)],
 })
 export const sealWorlds = sealed

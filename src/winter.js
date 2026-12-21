@@ -1,140 +1,189 @@
-import { sightline } from './level.js'
+import { onSealPlate } from './controls.js'
+import { angleFor, clamp, smooth } from './level.js'
 import { cubePoint, depth, die, seal } from './cube.js'
 
-// Winter is a palace of ice cut in two by a mirror. The mirror is a sheet
-// of ice on rails, and the hall behind it is real: everything on this side
-// stands there again, left for right. Only the ice differs. What is frozen
-// on one side is free on the other.
-//
-// Journey:
-//   sill -> boards -> nave -> side        the seal ahead is locked in ice; its reflection is not
-//   side -> loft                          the lower flight is free on this side
-//   loft -> loftEnd -> (mirror, pane 2)   the landing runs into its own reflection
-//   r.loft -> r.high                      the upper flight is free in the mirror
-//   r.high -> (mirror, pane 2) -> highEnd back out, one storey higher
-//   high -> spur                          a stub of balcony that stops in mid air
-//   spur -> (seam, view 1) -> pier        seen from the left, the stub lands on a
-//                                         footbridge that stands far out on the lake
-//   pier -> (seam, pane 1, view 3)        seen from behind, with the mirror at its middle
-//                                         stop, the footbridge lands on the reflected aisle
-//   r.apse -> r.centre                    the plate of the seal
-//
-// Stage coordinates: x across, y up, d back from the doorway.
-const at = (x, y, d) => cubePoint([x, die.sill + y, die.front - d])
-export const stagePoint = at
-
-// The mirror stops in three places. The last one touches the hall.
-export const panes = [-3.6, -2.3, -1]
-export const paneAt = (value) => {
-  const i = Math.min(panes.length - 2, Math.max(0, Math.floor(value)))
-  return panes[i] + (panes[i + 1] - panes[i]) * (value - i)
-}
-export const storey = 3
-export const flight = 5.6
-export const hall = {
-  aisle: 0.66,
-  stairX: 1.8,
-  foot: 5.6,
-  edge: panes.at(-1),
-  // The plate of the seal on the axis, its console beside it.
-  plate: 7.3,
-  console: 0.86,
-}
-const { stairX, foot, edge } = hall
-const landing = foot + flight
-const top = landing + flight
-
-// Two sightlines carry Minoky down, one storey each. From the left the
-// stub of the balcony lies over one end of the footbridge. From behind,
-// with the mirror at its middle stop, the other end of the footbridge
-// lies over the end of the reflected aisle.
-export const crossing = { view: 1 }
-export const seam = { pane: 1, view: 3 }
-const spurD = top + 0.8
-const [cx, cy, cz] = sightline(crossing.view)
-const [ex, ey, ez] = sightline(seam.view)
-const pierIn = [stairX - (cx * storey) / cy, storey, spurD + (cz * storey) / cy]
-// The aisle ends where the sightline from the footbridge lands.
-const apse = pierIn[2] + (ez * storey) / ey
-const pierOut = [2 * panes[seam.pane] + (ex * storey) / ey, storey, pierIn[2]]
-export const pier = { y: storey, d: pierIn[2], x0: pierOut[0], x1: pierIn[0] }
-
-const real = {
-  sill: [0, 0, 0],
-  boards: [0, 0, depth.boards],
-  nave: [0, 0, foot],
-  side: [stairX, 0, foot],
-  loft: [stairX, storey, landing],
-  loftEnd: [edge, storey, landing],
-  high: [stairX, 2 * storey, top],
-  highEnd: [edge, 2 * storey, top],
-  spur: [stairX, 2 * storey, spurD],
-  pierIn,
-  pierOut,
-  centre: [0, 0, hall.plate],
-  apse: [0, 0, apse],
-}
-export const plan = real
-// Nodes of the reflection carry the stop of the mirror they belong to.
-const mirrored = ['nave', 'centre', 'apse', 'loft', 'high']
-// The seal and the end of the aisle are frozen on this side.
-const frozen = ['centre', 'apse']
-export const twin = (pane, name) => 'r' + pane + '.' + name
-export const reflected = (name) => /^r\d\./.test(name)
-export const winterPoints = Object.fromEntries([
-  ...Object.entries(real)
-    .filter(([name]) => !frozen.includes(name))
-    .map(([name, [x, y, d]]) => [name, at(x, y, d)]),
-  ...panes.flatMap((m, pane) =>
-    mirrored.map((name) => {
-      const [x, y, d] = real[name]
-      return [twin(pane, name), at(2 * m - x, y, d)]
-    })
-  ),
-])
-
-const fixed = [
-  { from: 'sill', to: 'boards' },
-  { from: 'boards', to: 'nave' },
-  { from: 'nave', to: 'side' },
-  { from: 'side', to: 'loft', stairs: true },
-  { from: 'loft', to: 'loftEnd' },
-  { from: 'highEnd', to: 'high' },
-  { from: 'high', to: 'spur' },
-  { from: 'pierIn', to: 'pierOut' },
-]
-const cross = { from: 'spur', to: 'pierIn', view: crossing.view }
-export const initialWinter = () => ({ pane: 0 })
-export function winterEdges(view, mechanism) {
-  const { pane } = mechanism
-  const solid = view === crossing.view ? [...fixed, cross] : fixed
-  if (!Number.isInteger(pane)) return solid
-  const r = (name) => twin(pane, name)
-  const edges = [
-    ...solid,
-    { from: r('nave'), to: r('centre') },
-    { from: r('centre'), to: r('apse') },
-    { from: r('loft'), to: r('high'), stairs: true },
-  ]
-  // Where a walk runs into the mirror it carries on into its reflection.
-  if (pane === panes.length - 1)
-    edges.push({ from: 'loftEnd', to: r('loft'), mirror: true }, { from: 'highEnd', to: r('high'), mirror: true })
-  if (pane === seam.pane && view === seam.view) edges.push({ from: 'pierOut', to: r('apse'), view })
-  return edges
-}
-// The mirror cannot move while Minoky is in it or half way through it.
-export function canSlidePane(occupied) {
-  if (!occupied) return true
-  if (typeof occupied === 'string') return !reflected(occupied)
-  return !reflected(occupied.from) && !reflected(occupied.to)
-}
-export const onPlate = (node) => typeof node === 'string' && /(^|\.)centre$/.test(node)
-
-// The grip of the mirror is on the post nearest the doorway.
-export const paneKnob = (value) => at(paneAt(value), 1.3, 0.75)
-// The seal stands in the reflection, wherever the mirror has put it.
-export const winterSeal = (value, state) => {
-  const m = paneAt(state?.mechanism.pane ?? 0)
-  return at(2 * m - hall.console, 0.8, hall.plate - 0.45 + 0.9 * value)
-}
+// All plans are in stage coordinates (right, height above the sill, depth).
+// The same centreline drives the masonry, picking and Minoky's footsteps.
+export const stagePoint = (x, y, d) => cubePoint([x, die.sill + y, die.front - d])
+export const lake = -1.6
+export const lakeHeight = stagePoint(0, lake, 0)[1]
+const rise = 0.8
+export const winterCamera = { elevation: Math.atan(rise * Math.SQRT1_2), rearTilt: 0 }
+export const initialWinter = () => ({ stair: 1, dial: 0 })
+export const teeth = 16
 export const sealKey = seal('winter')
+const floor = [0, 1, 0], ceiling = [0, -1, 0], east = [1, 0, 0], west = [-1, 0, 0]
+export const plan = { sill: [0, 0, 0] }
+export const route = []
+let last = 'sill'
+let up = floor
+
+function link(to, point, props = {}) {
+  plan[to] = point
+  route.push({ from: last, to, up, ...props })
+  last = to
+}
+function walk(to, x, y, d, props) {
+  link(to, [x, y, d], props)
+}
+// In an orthographic projection the two ends differ by a multiple of
+// the eye vector. Only the horizontal distance depends on the floor plan.
+function join(to, view, run, props) {
+  const [x, y, d] = plan[last]
+  const a = angleFor(view)
+  link(to, [x + Math.sign(Math.sin(a)) * run, y + rise * run, d - Math.sign(Math.cos(a)) * run], { view, ...props })
+}
+function bend(to, next) {
+  const radius = 1.6
+  const center = plan[last].map((v, i) => v - radius * up[i])
+  link(to, center.map((v, i) => v + radius * next[i]), {
+    bow: { a: up, b: next, radius, center: stagePoint(...center) },
+  })
+  up = next
+}
+
+// I. The leaf lands on a lateral gallery. The level stair stops short
+// of this balcony, so no setting of the handles bypasses the ice.
+walk('boards', 0, 0, depth.boards)
+walk('quay', 0, 0, 4.1)
+join('balcony', 2, 4)
+walk('middle', -4, 3.2, 10.46, { drawbridge: true })
+walk('gallery', -6.1, 3.2, 10.46)
+walk('turn', -6.1, 3.2, 5.65)
+walk('drop', -7.6, 3.2, 5.65)
+bend('shaft', west)
+walk('ice', -9.2, lake, 5.65)
+bend('pool', ceiling)
+walk('mirror', -5.6, -3.2, 5.65)
+
+// II. The underside of the low gallery is a walkable reflection.
+// Both ends of the lower half-turn sit precisely on mirrored floors.
+walk('cove', -5.6, -3.2, 10.8)
+walk('under', -7, -3.2, 10.8)
+bend('waterline', west)
+bend('roll', floor)
+walk('low', -4, 0, 10.8)
+walk('lowStep', -4, 0, 11.61)
+const hinge = [-4, 3.2, 17.2]
+link('hinge', hinge, {
+  stair: 0,
+  flight: { count: teeth, a: stagePoint(...hinge), b: stagePoint(...plan.lowStep) },
+})
+walk('court', -4, 3.2, 18.75)
+last = 'hinge'
+walk('levelStep', -4, 3.2, 13.36, { stair: 1 })
+
+// III. The two racks drive the same axle. The high landing is the
+// only place where a perspective join can reach the north bearing.
+last = 'hinge'
+const highStep = [-4, 6.4, 11.61]
+link('highStep', highStep, {
+  stair: 2,
+  flight: { count: teeth, a: stagePoint(...hinge), b: stagePoint(...highStep) },
+})
+walk('high', -4, 6.4, 10.8)
+// The last eight teeth spread a quarter turn of interleaved stone treads.
+// At full travel the last radial edge runs across the wheel, not along it.
+export const width = 1.62
+const radius = 1.5
+const count = 8
+const pitch = Math.PI / (2 * count)
+const hub = [-3, plan.high[1], plan.high[2] - radius]
+const centre = stagePoint(...hub)
+const risePerStep = radius * rise / count
+export const fan = {
+  hub, radius, count, pitch, rise: risePerStep,
+  at(t) {
+    const a = t * Math.PI / 2
+    return [centre[0] + radius * Math.sin(a), centre[1] + risePerStep * count * t, centre[2] - radius * Math.cos(a)]
+  },
+  fraction(x, z) {
+    return clamp(Math.atan2(x - centre[0], centre[2] - z) / (Math.PI / 2))
+  },
+  height(x, z) {
+    return centre[1] + Math.round(count * this.fraction(x, z)) * risePerStep
+  },
+  rotation(index, mechanism) {
+    const sweep = clamp(Math.min(mechanism.stair, mechanism.dial) - 1) * count
+    return Math.min(index, sweep) * pitch
+  },
+}
+walk('toe', hub[0], hub[1], plan.high[2], { bearing: true })
+walk('spur', hub[0] + radius, hub[1] + risePerStep * count, hub[2], { bearing: true, fan })
+join('rim', 1, -6 - radius, { bearing: true })
+walk('wheel', 6, 1.6, 9.6, { bridge: true })
+
+// IV. Carry the reflected floor through the last join, then unfold
+// gravity on the opposite side of the cantilever.
+walk('elbow', 6, 1.6, 8.4)
+walk('edge', 7.2, 1.6, 8.4)
+bend('wall', east)
+// The arc under the lake is the exact reflection of the approach.
+walk('below', 8.8, 2 * lake - plan.wall[1], 8.4)
+bend('belly', ceiling)
+walk('abyss', 1, plan.belly[1], 8.4)
+join('vault', 3, 9)
+walk('hook', 9, plan.vault[1], plan.vault[2])
+bend('heel', west)
+walk('crest', plan.heel[0], 8.2, plan.heel[2])
+bend('roof', floor)
+// Offset the seal from the projected wheel on the way home.
+walk('landing', 10, plan.roof[1], plan.roof[2])
+walk('centre', 12.36, plan.roof[1], 16.2)
+
+export const winterPoints = Object.fromEntries(Object.entries(plan).map(([key, p]) => [key, stagePoint(...p)]))
+// As the rack slides, successive risers lift the remaining treads as
+// a single load. Reversing the stroke disengages them in reverse order.
+export function stepHeight(i, value) {
+  const travel = Math.abs(value - 1) * teeth
+  return 3.2 + Math.sign(value - 1) * 3.2 / teeth * Math.min(i, travel)
+}
+export const wheelAngle = ({ stair, dial }) => (4 - stair - dial) * Math.PI / 8
+export function winterEdges(view, mechanism = initialWinter()) {
+  return route.filter((e) =>
+    (e.view === undefined || e.view === view) &&
+    (e.stair === undefined || e.stair === mechanism.stair) &&
+    (!(e.bridge || e.bearing) || wheelAngle(mechanism) === 0) &&
+    (!(e.drawbridge || e.to === 'balcony') || mechanism.dial === 0)
+  )
+}
+
+// Give the cat the depth of the nearer lip, even when stopping short
+// of a join or turning back. Only move along the orthographic sight line.
+const joins = route.filter((e) => e.view !== undefined).map(({ from, to }) => {
+  const a = winterPoints[from], b = winterPoints[to]
+  const [far, near] = a[1] < b[1] ? [a, b] : [b, a]
+  const axis = near.map((v, i) => v - far[i])
+  const gap = Math.hypot(...axis)
+  return { far, gap, axis: axis.map((x) => x / gap) }
+})
+export function joinDepth(position, eye, dial = 0, angle = 0) {
+  for (const { far, gap, axis } of joins) {
+    if ((dial && far === winterPoints.quay) || (angle && far === winterPoints.rim)) continue
+    const dot = eye.x * axis[0] + eye.y * axis[1] + eye.z * axis[2]
+    if (dot < 0.98) continue
+    const d = Math.hypot(position.x - far[0], position.y - far[1], position.z - far[2])
+    if (d < 1.65) return gap * smooth(clamp((1.65 - d) / 0.4)) * smooth(clamp((dot - 0.98) / 0.015))
+  }
+  return 0
+}
+
+// When the path turns upside down the slab lies between the eye and the
+// paws. Clear its top face as the body rolls under it. Never displace the
+// physical track, the reflection or the point the player taps.
+export function coatDepth(position, eye, up, mechanism) {
+  const inverted = Math.max(0, -(up?.[1] ?? 1))
+  return joinDepth(position, eye, mechanism.dial, wheelAngle(mechanism)) + 3.4 * inverted ** 3
+}
+
+export const winterControls = [
+  { kind: 'stair', range: 2, at: (v) => stagePoint(-5.6 + 1.6 * v, 3.38, 21.1) },
+  { kind: 'dial', range: 2, at: (v) => stagePoint(-7.2 + 1.6 * v, -2.9, 2.35) },
+  { kind: sealKey, station: 'centre', range: 1, at: (v) => stagePoint(plan.centre[0] + 1.4 * (v - 0.5), plan.centre[1] + 0.88, plan.centre[2] + 1.06) },
+].map((control) => ({
+  ...control,
+  value: (state) => state.mechanism[control.kind],
+  reach: [19, 0.52],
+  tapStep: control.range === 2,
+  shown: (state) => !control.station || onSealPlate(state),
+}))

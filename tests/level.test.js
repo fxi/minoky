@@ -39,7 +39,7 @@ test('the stairs meet both landings in either direction', () => {
   }
 })
 
-function setup() {
+function setup(stoneClick) {
   let refusals = 0
   const noop = () => {}
   const cat = {
@@ -49,7 +49,7 @@ function setup() {
     look: noop,
   }
   const stage = { touch: noop }
-  const motion = createMotion(cat, stage, { note: noop, chord: noop })
+  const motion = createMotion(cat, stage, { note: noop, chord: noop, stoneClick })
   let frame = 0
   return {
     motion,
@@ -227,4 +227,32 @@ test('the stair interlock protects a midway stop and cancelling a pull restores 
   m.motion.release()
   assert.equal(m.state.fold, 0)
   assert.equal(m.tap('left'), false)
+})
+
+test('a refused pull depresses the grip and stepping clear releases it with a single click', () => {
+  let clicks = 0
+  const m = setup(() => clicks++)
+  // The remote grip works from the starting landing.
+  assert.ok(m.motion.engage('slider'))
+  m.motion.drag(1)
+  m.motion.release()
+  m.state.view = 1
+  assert.ok(m.tap({ ...edges[4], t: 0.5 }))
+  m.finishWalk()
+  m.tick(30)
+  assert.ok(m.state.locks.slider.depth > 0.99)
+  assert.equal(m.motion.engage('slider'), false)
+  m.motion.drag(-1)
+  m.motion.release()
+  assert.equal(m.state.fold, 1)
+  assert.equal(m.state.locks.slider.press, 1)
+  m.tick(12)
+  assert.equal(m.state.locks.slider.press, 0)
+  assert.equal(clicks, 0)
+  assert.ok(m.tap('left'))
+  m.finishWalk()
+  m.tick(60)
+  assert.equal(clicks, 1)
+  assert.ok(m.state.locks.slider.depth < 0.01)
+  assert.ok(m.motion.engage('slider'))
 })

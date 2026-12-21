@@ -68,6 +68,13 @@ export function pickPath(state, points, project, p, px) {
     const { distance } = projection(p, screen(key), project([x, y + rise, z]))
     test(key, distance * 0.7, Math.max(15, px * 0.94))
   }
+  // The whole inlay leads to its station. Once there the same gesture
+  // is caught by the handle in main.js.
+  for (const control of worlds[state.world].controls) {
+    if (!control.station || control.shown(state)) continue
+    const { distance } = projection(p, project(control.at(0)), project(control.at(control.range)))
+    test(control.station, distance * 0.25, Math.max(9, px * 0.55))
+  }
   for (const [key, rise] of Object.entries(worlds[state.world].arches)) arch(key, rise)
   if (state.world === 'ascent' && state.fold === 0) {
     // Project the entire switch face, including the corners of the grate.
@@ -89,7 +96,7 @@ export function pickPath(state, points, project, p, px) {
     const da = p.distanceTo(a),
       db = p.distanceTo(b)
     const r = Math.min(Math.max(6, px * 0.34), a.distanceTo(b) * 0.26)
-    if (da < r || db < r) {
+    if (!edge.fan && (da < r || db < r)) {
       test(da < db ? from : to, Math.min(da, db) * 0.15)
       continue
     }
@@ -105,7 +112,18 @@ export function pickPath(state, points, project, p, px) {
       }
       test(from, da, Math.max(12, px * 0.8))
       test(to, db, Math.max(12, px * 0.8))
-    } else if (edge.arc) {
+    } else if (edge.fan) {
+      // The projected arc can double back across its chord.
+      for (let i = 1; i < edge.fan.count; i++) {
+        const stop = { ...edge, t: i / edge.fan.count }
+        test(stop, p.distanceTo(project(location(stop, points))))
+      }
+      test(from, da)
+      test(to, db)
+    } else if (edge.flight) {
+      const step = Math.round(t * edge.flight.count)
+      test(step === 0 ? from : step === edge.flight.count ? to : { ...edge, t: step / edge.flight.count }, distance)
+    } else if (edge.arc || edge.bow || edge.boarding) {
       test(t < 0.5 ? from : to, distance)
     } else {
       test(t === 0 ? from : t === 1 ? to : { ...edge, t }, distance)

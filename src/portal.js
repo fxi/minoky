@@ -96,7 +96,7 @@ export function createPortal(scene, groups, traveller, backdrops, doors, theatre
   }
   if (house)
     for (const { pane, axis } of theatre.faces)
-      pane.material.colorNode = mix(color(0x8294af), texture(house.targets[axis].texture, screenUV).rgb, house.reveal)
+      pane.material.colorNode = mix(color(0x453b37), texture(house.targets[axis].texture, screenUV).rgb, house.reveal)
   function stages(renderer, camera, time, taken) {
     const { targets, undo, placed, normal, corner } = house
     theatre.cage.updateWorldMatrix(true, true)
@@ -296,7 +296,10 @@ export function followThrough(passage, angle, basePitch) {
   const axis = returning ? Math.PI : 0
   const delta = Math.atan2(Math.sin(angle - axis), Math.cos(angle - axis))
   const leavingStage = returning && door.stage !== undefined
-  const approach = returning ? (travel + 6) / (leavingStage ? 6 - depth.boards : 4) : (travel + 4.5) / 4.5
+  const run = passage.approachRun ?? 6
+  const approach = returning
+    ? (travel + run) / (leavingStage ? run - depth.boards : 4)
+    : (travel + 4.5) / 4.5
   const enter = smooth(clamp(approach)) * smooth(clamp(time / (leavingStage ? returnTurn : 1.75)))
   const orbit = smooth(clamp(exit / 0.68))
   const release = smooth(clamp((exit - 0.48) / 0.52))

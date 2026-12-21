@@ -1,12 +1,13 @@
 import { clamp, smooth, steps, turn, viewFor } from './level.js'
 import { makeTrack, flatPose, settle } from './gait.js'
-import { initialCloister, canTurnCrank, endingDuration } from './cloister.js'
-import { initialTaj, canMoveLift, lightPath } from './taj.js'
-import { journey } from './navigation.js'
+import { initialCloister, endingDuration } from './cloister.js'
+import { initialTaj, liftPoints, lightPath } from './taj.js'
+import { controlMode, updateLocks } from './controls.js'
+import { journey, location } from './navigation.js'
 import { worlds, doorAt, doorOpen, beyond } from './worlds.js'
+import { initialWinter, teeth, winterControls } from './winter.js'
 import { facingOf } from './tread.js'
 import { axes, depth, initialCube, open, returnTurn, seal, sealed, turned, unlocked } from './cube.js'
-import { initialWinter, canSlidePane, onPlate } from './winter.js'
 
 export function createMotion(cat, stage, sound, level = 'ascent') {
   // Entering a later level directly leaves the way back open.
@@ -22,6 +23,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     world: level,
     mechanism,
     rest: null,
+    locks: {},
     node: worlds[level].start,
     view: worlds[level].view ?? 0,
     fold: level === 'ascent' ? 0 : 1,
@@ -31,12 +33,12 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     passage: null,
   }
   const pos = cat.scene.position
-  let points = worlds[level].points
+  const currentPoints = () => state.world === 'taj' ? liftPoints(mechanism.span) : worlds[state.world].points
+  let points = currentPoints()
   pos.set(...points[state.node])
   let pose = flatPose(0, 0, 0)
   let track, goal, distance, drive, animation
   let lit = false
-  const occupied = () => state.rest || state.node
   const busy = () => !!(animation || track || state.passage || state.ending || drive)
   function refuse() {
     cat.refuse()
@@ -56,12 +58,11 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
   }
   // Each slider: where its value lives, how finely it settles, when it is
   // locked and what it sounds like.
-  const stop = (key, locked, chords) => ({
+  const stop = (key, chords) => ({
     get: () => mechanism[key],
     set: (value) => (mechanism[key] = clamp(value, 0, 2)),
     units: 1,
     teeth: 8,
-    locked,
     tick: () => sound.stoneClick?.(),
     latch: (end) => (chords[end] ? sound.chord(chords[end]) : sound.note(246.94, 0.45)),
   })
@@ -72,30 +73,52 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       set: (value) => (state.fold = clamp(value)),
       units: steps - 1,
       teeth: steps - 1,
-      locked: () => !!state.rest?.folding,
       tick: (tooth) => sound.note(95 + tooth * 6, 0.17, 0.069),
       latch: (end) => (end === 1 ? sound.chord([110, 165, 220, 440]) : sound.note(132, 0.45)),
     },
     crank: {
       world: 'cloister',
-      ...stop('crank', () => !canTurnCrank(occupied()), {
+      ...stop('crank', {
         1: [196, 293.66, 392],
         2: [220, 329.63, 440, 659.25],
       }),
     },
     span: {
       world: 'taj',
-      ...stop('span', () => !canMoveLift(occupied()), { 1: [233.08, 349.23, 466.16] }),
+      ...stop('span', { 1: [233.08, 349.23, 466.16] }),
+      set(value) {
+        mechanism.span = clamp(value, 0, 2)
+        points = currentPoints()
+        if (controlMode(state, 'span') !== 'carrier') return
+        pose.position = location(state.rest || state.node, points).slice()
+        pos.set(...pose.position)
+      },
     },
-    lamp: { world: 'taj', ...stop('lamp', () => false, {}) },
-    // The mirror of the winter stage slides between three stops.
-    pane: {
+    lamp: { world: 'taj', ...stop('lamp', {}) },
+  }
+  for (const { kind } of winterControls) {
+    if (kind !== 'stair' && kind !== 'dial') continue
+    const stair = kind === 'stair'
+    let direction = stair ? -1 : 1
+    drives[kind] = {
       world: 'winter',
-      ...stop('pane', () => !canSlidePane(occupied()), {
-        1: [220, 329.63, 493.88],
-        2: [246.94, 369.99, 493.88, 739.99],
+      ...stop(kind, {
+        0: [110, 164.81, 220],
+        1: [146.83, 220, 293.66],
+        2: [196, 293.66, 392, 587.33],
       }),
-    },
+      teeth: stair ? teeth : 8,
+      glide: 0.84,
+      // Tapping repeatedly shuttles the rack between its end stops.
+      step: () => direction,
+      settle: (end) => {
+        if (end !== 1) direction = end === 0 ? 1 : -1
+      },
+      tick: (i) => {
+        if (stair) sound.note(98 * 2 ** (i / teeth), 0.16, 0.052)
+        else sound.stoneClick?.()
+      },
+    }
   }
   // Each grip turns the die a quarter at a time about one of its axes. The
   // turn in progress is kept apart from the orientation it is added to.
@@ -108,7 +131,6 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       units: 1,
       teeth: 4,
       glide: 0.62,
-      locked: () => false,
       tick: () => sound.stoneClick?.(),
       settle(end) {
         mechanism.die = turned(mechanism.die, kind, end)
@@ -128,7 +150,6 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       set: (value) => (mechanism[key] = clamp(value)),
       units: 1,
       teeth: 6,
-      locked: () => !!state.rest || !onPlate(state.node),
       tick: () => sound.stoneClick?.(),
       latch: (end) =>
         end && unlocked(mechanism)
@@ -141,17 +162,25 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
   function engage(kind) {
     const d = drives[kind]
     if (busy() || d?.world !== state.world) return false
-    if (d.locked()) return refuse()
+    if (controlMode(state, kind) === 'locked') {
+      state.locks[kind] = { locked: true, press: 1, depth: 1 }
+      sound.note(98, 0.14, 0.033)
+      cat.refuse()
+      return false
+    }
     drive = { ...d, start: d.get() }
     cat.look()
     return true
   }
   function drag(amount) {
     if (!drive) return
-    const previous = drive.get()
-    drive.set(drive.start + amount)
-    const tooth = Math.round(drive.get() * drive.teeth)
-    if (tooth !== Math.round(previous * drive.teeth)) drive.tick(tooth)
+    advance(drive, drive.start + amount)
+  }
+  function advance(d, value) {
+    const previous = d.get()
+    d.set(value)
+    const tooth = Math.round(d.get() * d.teeth)
+    if (tooth !== Math.round(previous * d.teeth)) d.tick(tooth)
   }
   function release(cancel = false, step = false) {
     if (!drive) return
@@ -161,7 +190,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     const end = cancel
       ? d.start
       : step
-        ? d.start + (step === true ? 1 : step)
+        ? d.start + (d.step?.() ?? (step === true ? 1 : step))
         : Math.round(start * d.units) / d.units || 0
     function latch() {
       d.set(end)
@@ -173,7 +202,11 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     if (cancel || Math.abs(end - start) < 0.0001) latch()
     else {
       const time = d.glide ? Math.max(0.16, d.glide * Math.abs(end - start)) : 0.16
-      animate(time, (t) => d.set(start + (end - start) * t), latch)
+      animate(time, (t) => {
+        const value = start + (end - start) * t
+        if (d.world === 'winter') advance(d, value)
+        else d.set(value)
+      }, latch)
     }
   }
   function tap(target) {
@@ -211,6 +244,11 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
         time: 0,
         door,
         returning,
+        // Stay orthographic through the final join, even for a single
+        // long tap from the court all the way to the theatre.
+        approachRun: returning && door.stage !== undefined && track.seams.length
+          ? track.length - walk - track.seams.at(-1).at
+          : 6,
         crossed: false,
         travel: distance - track.length + walk,
         beyond: walk,
@@ -249,7 +287,8 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     if (passage) {
       state.world = beyond(passage.door, state.world)
       state.node = passage.door.arrive[state.world]
-      points = worlds[state.world].points
+      points = currentPoints()
+      state.locks = {}
       if (passage.door.offset) {
         pose.position = points[state.node].slice()
         pos.set(...pose.position)
@@ -294,6 +333,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       if (lit) sound.chord([392, 493.88, 587.33, 783.99])
       else if (state.world === 'taj') sound.note(174.61, 0.7, 0.05)
     }
+    updateLocks(state, worlds[state.world].controls, dt, sound)
     cat.update(dt, time, pose, state.ending ? 0.6 : angle)
   }
   return {

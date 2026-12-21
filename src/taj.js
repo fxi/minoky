@@ -81,6 +81,10 @@ for (const [side, s] of [
   ['W', -1],
   ['E', 1],
 ]) {
+  // Keep all four paws clear of the gap while the car moves.
+  const stop = s * (plan.liftHalf - 0.46)
+  local['lift' + side] = [stop, terrace, plan.bankZ]
+  local['mirrorLift' + side] = [stop, thickness - terrace, plan.bankZ]
   local['curve' + side] = [s * (wallX - fillet), terrace, -15.2]
   local['wallBase' + side] = [s * wallX, terrace + fillet, -15.2]
   local['wallTop' + side] = [s * wallX, roof - crestRadius, -15.2]
@@ -146,6 +150,14 @@ function wall(side, s) {
   ]
 }
 
+function crossing(bank, car) {
+  return [
+    { from: bank + 'E', to: car + 'E', span: 1, boarding: true },
+    { from: car + 'E', to: car + 'W', carrier: car },
+    { from: car + 'W', to: bank + 'W', span: 1, boarding: true },
+  ]
+}
+
 // Stairs run from their lower end to their upper end. In the reflection
 // they climb towards the camera.
 export const tajAllEdges = [
@@ -155,7 +167,7 @@ export const tajAllEdges = [
   { from: 'earLip', to: 'shoalLipE', view: 1 },
   { from: 'shoalLipE', to: 'shoalE' },
   { from: 'deepE', to: 'shoalE', stairs: true, toward: 1 },
-  { from: 'deepE', to: 'deepW', span: 1 },
+  ...crossing('deep', 'mirrorLift'),
   { from: 'deepW', to: 'shoalW', stairs: true, toward: 1 },
   { from: 'shoalW', to: 'shoalEdge' },
   { from: 'deepW', to: 'underCurveW' },
@@ -169,7 +181,7 @@ export const tajAllEdges = [
   { from: 'foot', to: 'curveW' },
   { from: 'padW', to: 'bankW', stairs: true },
   { from: 'padE', to: 'bankE', stairs: true },
-  { from: 'bankE', to: 'bankW', span: 1 },
+  ...crossing('bank', 'lift'),
   ...wall('W', -1),
   ...wall('E', 1),
   { from: 'porch', to: 'tomb', lit: true },
@@ -248,7 +260,23 @@ export function tajRoute(origin, goal, view, mechanism) {
   return findPath(origin, goal, tajEdges(view, mechanism))
 }
 
-// The lift stays put while Minoky stands on either of its faces.
-export function canMoveLift(occupied) {
-  return !occupied || typeof occupied === 'string' || occupied.span === undefined
+export function liftFace({ node, rest }) {
+  if (rest) return rest.carrier
+  if (node === 'liftE' || node === 'liftW') return 'lift'
+  if (node === 'mirrorLiftE' || node === 'mirrorLiftW') return 'mirrorLift'
+}
+
+// Each motion owns its four moving endpoints. The static plans stay
+// docked for framing and for other play sessions.
+export function liftPoints(span) {
+  const points = { ...tajPoints }
+  const top = liftTop(span)
+  for (const car of ['lift', 'mirrorLift']) {
+    const height = car === 'lift' ? top : thickness - top
+    for (const side of ['E', 'W']) {
+      const key = car + side
+      points[key] = tajPoint([local[key][0], height, plan.bankZ])
+    }
+  }
+  return points
 }

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { Group, OrthographicCamera, PerspectiveCamera, Scene, Vector2, Vector3 } from 'three'
 import { angleFor, findPath, places, radius, rise, sightline, steps, treadDepth } from '../src/level.js'
 import { location, pickPath } from '../src/navigation.js'
-import { twin } from '../src/winter.js'
 import { cubePoints, cubeEdges, initialCube, stages, facing, open, turned, apply, gate, start, axes, grips, seal, sealed, unlocked, die } from '../src/cube.js'
 import { cubeControls, cubePick } from '../src/gyro.js'
 import { createMotion } from '../src/motion.js'
@@ -13,9 +12,9 @@ import { tajPoints } from '../src/taj.js'
 
 const noop = () => {}
 const near = (a, b) => assert.ok(new Vector3(...a).distanceTo(new Vector3(...b)) < 1e-8, a + ' is ' + b)
-function eye(view) {
+function eye(view, slope = 1) {
   const a = angleFor(view)
-  return new Vector3(Math.sign(Math.sin(a)), 1, Math.sign(Math.cos(a))).normalize()
+  return new Vector3(Math.sign(Math.sin(a)), slope, Math.sign(Math.cos(a))).normalize()
 }
 function projection(view, px = 20) {
   const a = angleFor(view)
@@ -36,8 +35,8 @@ function setup() {
   const tick = () => motion.update(1 / 60, ++frame / 60, angleFor(state.view))
   function walk(slot) {
     assert.ok(motion.tap(slot), state.node + ' to ' + slot)
-    // The stages are seen with the ordinary camera.
-    const axis = state.world === 'cube' ? eye(state.view) : new Vector3(...sightline(state.view))
+    const camera = worlds[state.world].camera
+    const axis = camera ? eye(state.view, Math.SQRT2 * Math.tan(camera.elevation)) : new Vector3(...sightline(state.view))
     for (let i = 0; motion.walking && i < 3000; i++) {
       const before = pos.clone()
       const world = state.world
@@ -284,15 +283,17 @@ test('five seals open the door at the far end of the sky', () => {
     walk('stage' + index)
     assert.equal(state.world, world)
     if (world === 'winter') {
-      // Through the mirror and back, then down the seam into the reflection.
-      walk('loft')
-      swing('pane', 2)
-      walk(twin(2, 'high'))
+      state.view = 2
+      walk('middle')
+      swing('stair', -1)
+      walk('mirror')
+      swing('dial', 2)
+      walk('court')
+      swing('stair', 2)
       state.view = 1
-      walk('pierOut')
-      swing('pane', -1)
+      walk('wheel')
       state.view = 3
-      walk(twin(1, 'centre'))
+      walk('centre')
     } else walk('centre')
     assert.ok(motion.engage(seal(world)))
     motion.drag(0.8)
@@ -300,11 +301,14 @@ test('five seals open the door at the far end of the sky', () => {
     for (let i = 0; i < 30; i++) tick()
     assert.equal(state.mechanism[seal(world)], 1)
     if (world === 'winter') {
-      walk('pierIn')
+      walk('wheel')
       state.view = 1
-      walk('high')
-      state.view = 0
-      swing('pane', 1)
+      walk('court')
+      swing('stair', -2)
+      walk('mirror')
+      swing('dial', -2)
+      state.view = 2
+      walk('boards')
     }
     walk('sill')
     assert.equal(state.world, 'cube')

@@ -3,12 +3,10 @@ import { stride, settle } from './gait.js'
 
 // A walking track for worlds without a fixed floor. Every pose carries its
 // own up and forward vectors, so a path can run over any face of a solid and
-// round its edges. Edges are straight (`up`), rounded (`bow`) or perspective
-// joins (`view`), which have no length.
+// round its edges. Lines and flights carry a floor normal, quadrants
+// carry a pair of normals and perspective joins have zero length.
 const phases = [0, 0.5, 0.75, 0.25]
 const corner = 0.48
-const noseReach = 0.82
-const tailReach = 1.16
 const ramp = (s) => (s >= 0.09 ? s : Math.max(0, s + 0.09) ** 2 / 0.36)
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const cross = (a, b) => [
@@ -45,11 +43,27 @@ export function makeFrameTrack(path, from, points) {
       b = points[edge.to]
     if (edge.view !== undefined) {
       offset = offset.map((n, i) => n + b[i] - a[i])
-      seams.push({ at: length, transfer: length + (b[1] > a[1] ? -noseReach : tailReach), offset })
+      seams.push({ at: length, offset })
       continue
     }
     let segment
-    if (edge.bow) {
+    if (edge.fan) {
+      const { fan } = edge
+      const start = fan.fraction(a[0], a[2])
+      const run = fan.fraction(b[0], b[2]) - start
+      const sign = Math.sign(run)
+      segment = {
+        span: Math.abs(run) * fan.radius * Math.PI / 2,
+        frame(t) {
+          const u = start + run * t
+          const angle = u * Math.PI / 2
+          return {
+            position: fan.at(u), up: edge.up,
+            forward: [sign * Math.cos(angle), 0, sign * Math.sin(angle)],
+          }
+        },
+      }
+    } else if (edge.bow) {
       const { center, radius } = edge.bow
       const sign = edge.bow.concave ? -1 : 1
       const [first, last] = edge.reversed ? [edge.bow.b, edge.bow.a] : [edge.bow.a, edge.bow.b]
@@ -67,11 +81,14 @@ export function makeFrameTrack(path, from, points) {
       }
     } else {
       const delta = b.map((v, i) => v - a[i])
-      const span = Math.hypot(...delta)
-      const forward = delta.map((v) => v / (span || 1))
+      // Measure stair travel along the floor. Height is sampled separately
+      // for each paw in the original flight, even after splitting at a stop.
+      const run = edge.flight ? blend(delta, 1, edge.up, -dot(delta, edge.up)) : delta
+      const span = Math.hypot(...run)
+      const forward = unit(run)
       segment = {
         span,
-        flat: true,
+        flat: !edge.flight,
         from: a,
         up: edge.up,
         forward,
@@ -87,7 +104,6 @@ export function makeFrameTrack(path, from, points) {
     segments.push({ ...segment, edge, offset, start: length, end: length + segment.span })
     length += segment.span
   }
-  for (const seam of seams) seam.transfer = clamp(seam.transfer, 0, length)
   const facing = segments[0]?.frame(0)
 
   function at(distance) {
@@ -119,11 +135,37 @@ export function makeFrameTrack(path, from, points) {
     return p
   }
 
+  // Sample tread centres in the local frame. Interpolate only while the
+  // paw is swinging, so that its height stays fixed throughout a stance.
+  function contact(p, x, z, segment) {
+    const { flight, bow, fan } = segment.edge
+    if (bow) {
+      const r = bow.radius
+      return (bow.concave ? 1 : -1) * (r - Math.sqrt(Math.max(0, r * r - z * z)))
+    }
+    if (fan) {
+      const right = cross(p.forward, p.up)
+      const axis = (k) => p.position[k] + segment.offset[k] + right[k] * x - p.forward[k] * z
+      return fan.height(axis(0), axis(2)) - p.position[1] - segment.offset[1]
+    }
+    if (!flight) return 0
+    const { a, b, count } = flight
+    const axis = a[0] === b[0] ? 2 : 0
+    const right = cross(p.forward, p.up)
+    const position = p.position[axis] + segment.offset[axis] + right[axis] * x - p.forward[axis] * z
+    const t = clamp((position - a[axis]) / (b[axis] - a[axis]))
+    const height = a[1] + (b[1] - a[1]) * Math.round(t * count) / count
+    return (height - segment.offset[1] - p.position[1]) * p.up[1]
+  }
+
   function pose(s) {
     const p = at(s)
-    const shift = seams.findLast((seam) => s >= seam.transfer)?.offset ?? [0, 0, 0]
+    const shift = seams.findLast((seam) => s >= seam.at)?.offset ?? [0, 0, 0]
     const weight =
       smooth(clamp((s + settle) / stride)) * smooth(clamp((length + settle - s) / stride))
+    // A paw can reach a tread before the body gets to the flight.
+    const segment = segments.find((item) => (item.edge.flight || item.edge.fan) && s > item.start - 0.46 && s < item.end + 0.46)
+      ?? segments.find((item) => s <= item.end) ?? segments.at(-1)
     const cycle = s / stride
     const ahead = at(s + 0.295),
       behind = at(s - 0.295)
@@ -131,10 +173,15 @@ export function makeFrameTrack(path, from, points) {
       const c = cycle - phase - Math.floor(cycle - phase)
       const u = clamp((c - 0.26) / 0.48)
       const lift = Math.sin(Math.PI * u) * weight
+      const x = i % 2 ? 0.094 : -0.094
+      const z0 = (i < 2 ? -0.268 : 0.254) + c * stride * weight
+      const z1 = z0 - stride * weight
+      const a = contact(p, x, z0, segment), b = contact(p, x, z1, segment)
+      const step = b > a ? 1 - (1 - u) ** 3 : u ** 3
       return {
-        x: i % 2 ? 0.094 : -0.094,
-        y: 0.075 * lift,
-        z: (i < 2 ? -0.268 : 0.254) + (c - smooth(u)) * stride * weight,
+        x,
+        y: a + (b - a) * step + 0.075 * lift,
+        z: z0 + (z1 - z0) * smooth(u),
         yaw: 0,
         lift,
       }
@@ -144,7 +191,7 @@ export function makeFrameTrack(path, from, points) {
       up: p.up,
       forward: p.forward,
       yaw: Math.atan2(-p.forward[0], -p.forward[2]),
-      pitch: 0,
+      pitch: Math.atan2(dot(blend(ahead.position, 1, behind.position, -1), p.up), 0.59),
       weight,
       cycle,
       bend: dot(ahead.up, behind.up) > 0.99 ? angle(behind.forward, ahead.forward, p.up) : 0,

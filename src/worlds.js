@@ -1,9 +1,10 @@
+import { makeFrameTrack } from './tread.js'
 import { places, gripPosition, ascentEdges } from './level.js'
 import { cloisterPoints, cloisterEdges, sliderPosition } from './cloister.js'
 import { tajPoints, tajEdges, spanKnob, lampKnob, lightPath } from './taj.js'
 import { cubePoints, cubePoint, cubeEdges, start, gate, die, stages, stagePoints, stageEdges, open, unlocked } from './cube.js'
 import { cubeControls, cubePick, sealControl, sealWorlds } from './gyro.js'
-import { winterPoints, winterEdges, paneKnob, winterSeal, sealKey, stagePoint, onPlate } from './winter.js'
+import { winterPoints, winterEdges, winterCamera, winterControls, stagePoint } from './winter.js'
 
 const lift = ([x, y, z], dx, dy) => [x + dx, y + dy, z]
 const pick = (points, keys) => keys.map((key) => points[key])
@@ -106,39 +107,6 @@ export const worlds = {
   },
 }
 
-// Winter is cut in two by a mirror on rails. The camera frames the hall
-// and its reflection at every stop of the mirror.
-function winter() {
-  return {
-    points: winterPoints,
-    start: 'boards',
-    level: 'cube',
-    spans: (state) => winterEdges(state.view, state.mechanism),
-    arches: { sill: die.opening * 0.8 },
-    frame: [
-      stagePoint(-9.6, 0, 1),
-      stagePoint(-9.6, 0, 22.3),
-      stagePoint(-9.6, 7.4, 18.4),
-      stagePoint(6.5, 0, 0),
-      stagePoint(6.5, 0, 22.3),
-      stagePoint(6.5, 7.4, 18.4),
-      stagePoint(0, 4.6, 0),
-    ],
-    controls: [
-      { kind: 'pane', range: 2, reach: [20, 0.56], at: paneKnob, value: (state) => state.mechanism.pane },
-      // The seal answers only from its plate, so a tap beside it is a walk.
-      {
-        kind: sealKey,
-        range: 1,
-        reach: [18, 0.5],
-        at: winterSeal,
-        value: (state) => state.mechanism[sealKey],
-        shown: (state) => !state.rest && onPlate(state.node),
-      },
-    ],
-  }
-}
-
 // The lower edge of the frame follows the climb up to the middle landing.
 const [dx, dy, dz] = die.center
 const reach = die.size / 2
@@ -174,7 +142,24 @@ for (const { world } of stages) {
     controls: sealWorlds.includes(world) ? [sealControl(world)] : [],
   }
 }
-worlds.winter = winter()
+worlds.winter = {
+  points: winterPoints,
+  start: 'boards',
+  level: 'cube',
+  camera: winterCamera,
+  track: makeFrameTrack,
+  spans: (state) => winterEdges(state.view, state.mechanism),
+  arches: { sill: die.opening * 0.8 },
+  frame: [
+    ...Object.values(winterPoints),
+    stagePoint(-9.3, 6.5, 11),
+    stagePoint(-7, 6, 21.6),
+    stagePoint(14, 12.4, 19.5),
+    stagePoint(8.9, -2.4, 7.6),
+    stagePoint(-7.6, -4.1, 2.9),
+  ],
+  controls: winterControls,
+}
 
 // A doorway joins the world in front of it (+Z) to the one behind. Both
 // sides name the node on the threshold and the node Minoky walks on to.
