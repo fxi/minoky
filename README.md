@@ -2,7 +2,7 @@
 
 Guide Minoky, a black cat, through four connected 3D puzzles. Tap a destination to walk there. When the path ends, turn the camera to line up distant ledges or move part of the scenery to open a route.
 
-[Play Minoky](https://fxi.io/minoky/) · [Run locally](#getting-started) · [Controls](#controls) · [Validation](#validation)
+[Play Minoky](https://fxi.io/minoky/) · [Run locally](#getting-started) · [Controls](#controls) · [Validation](#validation) · [Illustrated design book](design/README.md)
 
 | Level | What to look for |
 | --- | --- |

@@ -17,3 +17,12 @@
 - **Locked**. Protect every surface a control can retract, tilt, fold or sweep through. Check all linked pieces, including the reflected route, landings and stops between nodes. A locked grip sinks, turns graphite and resists input with a muted sound. Restore it with a click when safe.
 - **Carrier**. A rigid platform with safe clearance may move with Minoky aboard. Preserve the local footing, pose, shadows and reflection throughout dragging, snapping and cancellation. Connect to the banks only when docked.
 - Share one availability decision between motion, picking and feedback. Keep the existing movement, passage and camera interlocks. Verify both directions, intermediate stops, reversal, and an escape route from every reachable configuration. Make essential puzzle routes physically necessary even when the controls are free.
+
+## Design book
+
+Open [the illustrated index](design/README.md) and inspect the full-size WebP plates before changing a scene.
+
+- Start with 01 for scale and materials. Use 02–04 for The Ascent, The Cloister and The Taj Mahal.
+- Read 05 before changing Cube's approach, grips, lintels or portals. Use 06–07 for Winter's massing, ice and stair sequence.
+- Check 08 for impossible joins, 09 for local transparency and reflections, 10 for control states and 11 for camera framing. Test the return journey as well as the approach.
+- When a change affects a pictured technique, update the shot and caption in [tools/book](tools/book/), then regenerate the relevant plates with `npm run design:book -- 08 09` or the full book with `npm run design:book`. Inspect the pointers, thumbnails and code links. Keep the archived comparison in `design/reference/` intact.
