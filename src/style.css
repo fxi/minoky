@@ -32,6 +32,10 @@ canvas {
 #game:active {
   cursor: grabbing;
 }
+#world:is([data-stage='fall'], [data-stage='moon']) #motes { display:none }
+#world:is([data-stage='fall'], [data-stage='moon']) #mist {
+  background: radial-gradient(ellipse at 50% 48%, transparent 52%, #2a152226);
+}
 #mist {
   background: linear-gradient(transparent 78%, #4f464423 89%, #100e10b8 103%),
     radial-gradient(ellipse at 50% 48%, transparent 55%, #070507a6);

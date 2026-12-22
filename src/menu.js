@@ -108,9 +108,9 @@ export function createMenu(sound, { start, resume, suspend, look }) {
 
   function launch(id, gesture = true) {
     if (gesture) sound.start()
-    // The direct Spring link can return through the live theatre door.
-    // Keep that whole run separate from the player's level progress.
-    practice = id === 'spring'
+    // Practice can cross a threshold. Restart at the original entry and
+    // keep the entire trip separate from the player's level progress.
+    practice = id === 'spring' || id === 'fall' ? id : false
     current = id
     suspended = false
     start(id)
@@ -136,7 +136,7 @@ export function createMenu(sound, { start, resume, suspend, look }) {
   }
 
   el('play').onclick = el('resume').onclick = enter
-  el('restart').onclick = () => launch(practice ? 'spring' : current)
+  el('restart').onclick = () => launch(practice || current)
   document.querySelectorAll('.to-home').forEach((button) => {
     button.onclick = home
   })

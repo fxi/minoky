@@ -11,6 +11,8 @@ export function createSound() {
     cloister: { level: 0.007, pitch: 1.189, bells: [523.25, 587.33, 659.25, 783.99] },
     taj: { level: 0.006, pitch: 1.335, bells: [587.33, 739.99, 880, 987.77, 1108.73] },
     cube: { level: 0.003, pitch: 0.749 },
+    fall: { level: 0.009, pitch: 0.89, bells: [293.66, 392, 440, 587.33] },
+    moon: { level: 0.008, pitch: 1.5, bells: [659, 784, 988] },
   }
   const drones = []
   function start() {
@@ -163,6 +165,24 @@ export function createSound() {
     stoneClick() {
       sweep(168, 74, 0.11, 0.052)
       sweep(312, 198, 0.07, 0.024, 0.02)
+    },
+    wind(duration = 1.7) {
+      if (!context || muted) return
+      const now = context.currentTime
+      const src = context.createBufferSource(), filter = context.createBiquadFilter(), gain = context.createGain()
+      src.buffer = context.createBuffer(1, Math.round(duration * context.sampleRate), context.sampleRate)
+      const data = src.buffer.getChannelData(0)
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+      filter.type = 'bandpass'
+      filter.Q.value = 0.7
+      filter.frequency.setValueAtTime(280, now)
+      filter.frequency.exponentialRampToValueAtTime(1700, now + duration * 0.37)
+      filter.frequency.exponentialRampToValueAtTime(450, now + duration)
+      gain.gain.setValueAtTime(0, now)
+      gain.gain.linearRampToValueAtTime(duration < 1 ? 0.045 : 0.15, now + duration * 0.27)
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+      src.connect(filter).connect(gain).connect(master)
+      src.start()
     },
     chord(notes) {
       notes.forEach((f, i) => note(f, 2.8, 0.072, 0.14 * i))

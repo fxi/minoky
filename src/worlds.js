@@ -1,5 +1,6 @@
 import { breaker, breakerValue, springSeal, streamCamera, streamControls, streamEdges, streamPoints } from './stream.js'
 import { onSealPlate } from './controls.js'
+import { autumnSeal, fallCamera, fallEdges, lever, moonCamera, moonDoor, moonFrame, points as oak, ringControl, room, roomEdges } from './fall.js'
 import { basinControls, basinEdges, basinPoints, pickShadow } from './basin.js'
 import { summerPoints, summerControls, summerEdges, summerPoint, solariumSea, pickSummerShadow } from './summer.js'
 import { makeFrameTrack } from './tread.js'
@@ -159,6 +160,19 @@ worlds.spring = {
     at: (v) => breaker.at(v), value: breakerValue,
   }],
 }
+// Practice only. The meadow and the chamber share the same circuit.
+worlds.fall = {
+  points: oak, start: 'start', camera: fallCamera, track: makeFrameTrack,
+  spans: fallEdges, arches: {}, frame: Object.values(oak), controls: [ringControl],
+}
+worlds.moon = {
+  points: room, start: 'landing', track: makeFrameTrack, camera: moonCamera,
+  spans: () => roomEdges, arches: { door: 1.98 }, frame: moonFrame,
+  controls: [{
+    kind: autumnSeal, station: 'centre', plate: sealPlate, shown: onSealPlate, range: 1, reach: [18, 0.54],
+    at: (v) => lever.at(v), tapStep: true, value: (state) => state.mechanism[autumnSeal],
+  }],
+}
 // Optional study, separate from the six faces and saved game.
 worlds.basin = {
   points: basinPoints, start: 'start',
@@ -274,5 +288,5 @@ export const doors = [
   })
 }
 export const doorOpen = (door, state) => !door.open || door.open(state)
-export const doorAt = (world, node) => doors.find((door) => door.node[world] === node)
+export const doorAt = (world, node) => moonDoor.node[world] === node ? moonDoor : doors.find((door) => door.node[world] === node)
 export const beyond = (door, world) => (world === door.front ? door.back : door.front)

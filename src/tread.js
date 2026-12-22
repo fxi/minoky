@@ -59,7 +59,7 @@ export function makeFrameTrack(path, from, points) {
           const angle = u * Math.PI / 2
           return {
             position: fan.at(u), up: edge.up,
-            forward: [sign * Math.cos(angle), 0, sign * Math.sin(angle)],
+            forward: fan.tangent ? fan.tangent(u).map(n => n * sign) : [sign * Math.cos(angle), 0, sign * Math.sin(angle)],
           }
         },
       }
@@ -150,10 +150,11 @@ export function makeFrameTrack(path, from, points) {
     }
     if (!flight) return 0
     const { a, b, count } = flight
-    const axis = a[0] === b[0] ? 2 : 0
+    // Project onto the run so diagonal steps agree across their whole width.
     const right = cross(p.forward, p.up)
-    const position = p.position[axis] + segment.offset[axis] + right[axis] * x - p.forward[axis] * z
-    const t = clamp((position - a[axis]) / (b[axis] - a[axis]))
+    const dx = b[0] - a[0], dz = b[2] - a[2]
+    const along = k => p.position[k] + segment.offset[k] + right[k] * x - p.forward[k] * z - a[k]
+    const t = clamp((dx * along(0) + dz * along(2)) / (dx * dx + dz * dz))
     const height = a[1] + (b[1] - a[1]) * Math.round(t * count) / count
     return (height - segment.offset[1] - p.position[1]) * p.up[1]
   }

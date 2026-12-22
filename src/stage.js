@@ -20,7 +20,7 @@ import { createPortal } from './portal.js'
 import { worlds, doors } from './worlds.js'
 import { origin } from './taj.js'
 
-export async function createStage({ basin = false } = {}) {
+export async function createStage({ basin = false, fall = false } = {}) {
   const scene = new T.Scene(),
     city = new T.Group(),
     cloister = new T.Group(),
@@ -64,6 +64,17 @@ export async function createStage({ basin = false } = {}) {
     pool = buildBasin(groups.basin, sanctuary.stoneTex)
     skies.basin = pool.backdrop
   }
+  let oak
+  if (fall) {
+    const { buildOak } = await import('./oak.js')
+    groups.fall = new T.Group()
+    groups.moon = new T.Group()
+    scene.add(groups.fall, groups.moon)
+    oak = await buildOak(groups.fall, groups.moon, sanctuary.stoneTex)
+    skies.fall = oak.sky
+    skies.moon = oak.night
+    sets.push(oak)
+  }
   const portal = createPortal(
     scene,
     groups,
@@ -76,14 +87,15 @@ export async function createStage({ basin = false } = {}) {
       ...skies,
     },
     doors,
-    frame.theatre
+    frame.theatre,
+    oak?.portal
   )
   cloister.visible = taj.visible = cube.visible = false
 
   // Winter builds its window together with the mirrored palace.
   const windows = {}
   for (const [world, group] of Object.entries(groups)) {
-    if (world !== 'winter') windows[world] = createOcclusion(group)
+    if (world !== 'winter') windows[world] = createOcclusion(group, world === 'fall' ? {close: oak.close} : {})
   }
   let previous
   const shadow = flat(glowMap, 1.46, 0.85, 0x0b1224)
@@ -219,5 +231,5 @@ export async function createStage({ basin = false } = {}) {
       pad.material.opacity = contactAt(pad.position) * 0.78 * clamp(1 - 12 * lift)
     }
   }
-  return { scene, city, cloister, taj, groups, traveller, portal, animate }
+  return { scene, city, cloister, taj, groups, traveller, portal, animate, oak }
 }

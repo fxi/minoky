@@ -231,4 +231,21 @@ export const plates = [
     code: ['stream.advanceStream', 'watercourse.buildWatercourse', 'garden.buildStream', 'toggle.buildBreaker'],
     value: 'DROP   7.50 m     CANAL   3.2 s     16 TREADS',
   },
+  {
+    title: 'The Last Leaf', section: 'Study   /   Fall', hero: 'leafFall',
+    subtitle: 'Turn the meadow through three revolutions',
+    pins: [[34.4, 84.2, 'left', 91, 'FIXED PIER'], [55.8, 65, 'right', 74, 'OAK TREADS']],
+    details: [
+      ['midsummer', 'Oak   /   Full canopy'],
+      ['calendar', 'Stone ring   /   Drag'],
+      ['causeway', 'Gust   /   Seven stones'],
+      ['branches', 'Gap   /   First view'],
+      ['leafMoon', 'Moon   /   Live portal'],
+      ['observatory', 'Rotunda   /   Spring power'],
+    ],
+    works: 'Drive each leaf from its twig to a fixed landing with the ring angle. Reverse halfway through a fall. Only the final gust clears the stones.',
+    watch: 'Orbit to join the boughs. Hold that view until the tail clears the seam. Follow Minoky into the moon and look back through it at the oak.',
+    code: ['fall.ringControl', 'crown.canopy', 'lunar.lunarPortal', 'rotunda.buildRotunda'],
+    value: '3 TURNS     28 SPIRAL TREADS     1 PORTAL',
+  },
 ]

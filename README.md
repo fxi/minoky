@@ -42,6 +42,23 @@ Turn away and watch the channel empty from the top down. The wheel coasts to a s
 
 </details>
 
+### Fall study
+
+Open [The Last Leaf](http://localhost:5173/minoky/?fall) to explore the oak independently of the Autumn face in The Cube. This study leaves saved progress untouched. Spring supplies power by default. Use [the disconnected circuit](http://localhost:5173/minoky/?fall&power=off) to check the brief flicker when the generator is offline.
+
+Touch a cluster of leaves to rustle it. Drag the stone ring around the tree, starting towards the right along the near edge. A tap advances one quarter turn. Reverse the drag to draw the leaves back onto the twigs.
+
+<details>
+<summary>How to reach the moon</summary>
+
+Turn the ring three times. Wait for the gust to uncover the stones. Tap a wooden step to climb. The grips sink once Minoky leaves the round pier. At the top of the spiral, turn the camera one quarter turn to the right from the starting view. The two boughs line up and the last leaf floats into the moon.
+
+Watch the moon brighten until you can see the columns through it. Tap the opening to follow Minoky across the threshold. Walk onto the rust disc in the rotunda and raise the lever. Tap the view of the oak to return. In the aligned view, tap the starting pier to retrace the full route. The ring is free again.
+
+</details>
+
+[Plate 16](design/16-the-last-leaf.webp) shows the ring, the changing canopy and the crossing into the [lunar rotunda](src/rotunda.js). The [portal](src/lunar.js) looks into the other scene through a circular opening. Its camera lines up with the tracking camera before Minoky reaches the threshold. [The oak generator](tools/oak.py) builds the trunk, roots and boughs in Blender. Run `blender -b --factory-startup --python-exit-code 1 --python tools/oak.py` from the project root to rebuild `public/oak.glb`. The exported fork positions feed the twig and leaf geometry in [crown.js](src/crown.js). The game loads the model only for this study.
+
 ## GitHub Pages
 
 The [Pages workflow](./.github/workflows/deploy.yml) runs `npm ci` and `npm run build:pages` on Node.js 24. Pull requests targeting `main` run the tests and production build. A push to `main` also publishes the contents of `dist/` to [fxi.io/minoky](https://fxi.io/minoky/). To redeploy, select **Actions → Deploy Minoky to GitHub Pages → Run workflow** on `main`.
@@ -208,6 +225,7 @@ For browser tests, install the engines with `npx playwright install chromium web
 | `npm run test:browser -- --cube --summer --quick` | Enter Summer, drag the sun, cross the five shadows and return to the theatre. |
 | `npm run test:browser -- --basin --quick` | Check all four views, both sun controls, the locks and the return crossing. |
 | `npm run test:browser -- --spring --quick` | Practise the water circuit, retry a missed shower and return without recording progress. |
+| `npm run test:browser -- --fall --quick` | Turn the stone ring, cross the aligned branches, light the moon and return to the pier. |
 | `npm run test:browser -- webkit --cube --landscape` | Run the Cube route in landscape in WebKit. |
 
 Use `--quick` to speed up animations. Combine `--landscape` with `--cloister`, `--taj` or `--cube` to change the gameplay viewport. An optional browser executable path can follow the engine name.

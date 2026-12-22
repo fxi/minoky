@@ -9,6 +9,7 @@ import { domeFrame, skyDisc, summerDome } from './src/dome.js'
 import { worlds } from './src/worlds.js'
 import { angleFor } from './src/level.js'
 import { lakeHeight } from './src/winter.js'
+import { bearing, moonAt, platform, points as oak, ringRadius, turns } from './src/fall.js'
 
 await mkdir('.test-results', { recursive: true })
 const vite = await createServer({ server: { host: '127.0.0.1', port: 5182, hmr: false } })
@@ -17,6 +18,7 @@ const [engine = 'chromium', executablePath] = process.argv
   .slice(2)
   .filter((arg) => !arg.startsWith('--'))
 const basin = process.argv.includes('--basin')
+const fall = process.argv.includes('--fall')
 const spring = process.argv.includes('--spring') && !process.argv.includes('--cube')
 const landscape = process.argv.includes('--landscape')
 const season = ['winter', 'summer', 'spring'].find((id) => process.argv.includes('--' + id))
@@ -59,7 +61,7 @@ async function play() {
         })
     })
   }
-  await page.goto(vite.resolvedUrls.local[0] + (spring ? '?test&spring' : basin ? '?test&basin' : '?test'))
+  await page.goto(vite.resolvedUrls.local[0] + (fall ? '?test&fall' : spring ? '?test&spring' : basin ? '?test&basin' : '?test'))
   await page.waitForFunction(() => window.minoky || !document.querySelector('#error').hidden)
   // Sample every rendered frame, including those between Playwright actions.
   await page.evaluate(() => {
@@ -69,10 +71,13 @@ async function play() {
       const { passage, inside, camera } = window.minoky()
       if (passage) {
         const { door, returning, travel, exit } = passage
+        const plane = door.lunar
+          ? (camera[0] - door.at[0]) * Math.sin(door.axis) + (camera[2] - door.at[2]) * Math.cos(door.axis)
+          : camera[2] - door.z
         window.crossing.push({
           from: returning ? door.back : door.front,
           inside, travel, exit,
-          distance: (camera[2] - door.z) * (returning ? -1 : 1),
+          distance: plane * (returning ? -1 : 1),
           stage: world.dataset.stage,
           level: world.dataset.scene,
         })
@@ -798,6 +803,81 @@ async function play() {
     console.log('Pass — basin in', engine, (await status()).backend)
   }
 
+  if (fall) {
+    await page.evaluate(() => (window.fast = true))
+    await idle()
+    await shot('fall-green')
+    for (const view of [1, 2, 3, 0]) {
+      await page.keyboard.press('ArrowRight')
+      await idle()
+      assert.equal((await status()).view, view)
+      assert.equal((await status()).mechanism.season, 0)
+    }
+    const { start, foot } = (await status()).targets
+    const pitch = worlds.fall.camera.elevation
+    const yaw = angleFor(0) + worlds.fall.camera.offset
+    const px = (foot[0] - start[0]) / ((platform[2] - oak.foot[2]) * Math.sin(yaw))
+    const cx = start[0] + platform[2] * px * Math.sin(yaw)
+    const cy = start[1] - platform[2] * px * Math.cos(yaw) * Math.sin(pitch)
+    const rim = quarter => {
+      const a = quarter * Math.PI / 2
+      return [cx + px * ringRadius * Math.sin(a), cy + px * ringRadius * Math.sin(pitch) * Math.cos(a)]
+    }
+    await page.touchscreen.tap(cx, cy - 8 * px)
+    await page.touchscreen.tap(...rim(0))
+    await idle()
+    assert.equal((await status()).mechanism.season, 1)
+    await page.mouse.move(...rim(0))
+    await page.mouse.down()
+    for (let i = 1; i <= (turns - 1) * 6; i++) {
+      await page.mouse.move(...rim(i / 6))
+      if (i === 18) await shot('fall-amber')
+      if (i === 42) await shot('fall-rust')
+    }
+    await page.mouse.up()
+    await page.waitForFunction(() => window.minoky().mechanism.gust === 1)
+    await shot('fall-bare')
+    await click('crown')
+    await idle()
+    assert.equal((await status()).node, 'crown')
+    await page.touchscreen.tap(...(await status()).targets.tip)
+    await idle()
+    assert.equal((await status()).scene, 'fall')
+    await page.touchscreen.tap(...rim(0))
+    assert.equal((await status()).handles.season.mode, 'locked')
+    await rotate(1, 1)
+    await aligned('spur', 'far')
+    await shot('fall-join')
+    const [x, y] = moonAt(bearing)
+    await page.touchscreen.tap(cx + x * px, cy - (y - platform[1] * Math.cos(pitch)) * px)
+    await page.waitForFunction(() => window.minoky().passage?.travel > -1)
+    await shot('fall-threshold')
+    await arrived('moon')
+    assert.equal((await status()).node, 'landing')
+    await shot('fall-rotunda')
+    await click('centre')
+    await idle()
+    await page.touchscreen.tap(...(await status()).handles.seal_autumn.knob)
+    await idle()
+    assert.equal((await status()).mechanism.seal_autumn, 1)
+    await shot('fall-lamp')
+    await click('door')
+    await page.waitForFunction(() => window.minoky().passage?.travel > -1)
+    await shot('fall-oak')
+    await arrived('fall')
+    assert.equal((await status()).node, 'tip')
+    await shot('fall-return')
+    await click('start')
+    await idle()
+    assert.equal((await status()).node, 'start')
+    await page.touchscreen.tap(...rim(0))
+    await idle()
+    assert.equal((await status()).mechanism.season, turns - 1)
+    assert.equal(await page.evaluate(() => localStorage.getItem('minoky.cube')), null)
+    assert.deepEqual(errors, [])
+    console.log('Pass — Fall in', engine, (await status()).backend)
+    return
+  }
   if (spring) return springWalk()
   if (basin) return basinWalk()
 

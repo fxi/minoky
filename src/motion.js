@@ -10,9 +10,11 @@ import { journey, location } from './navigation.js'
 import { worlds, doorAt, doorOpen, beyond } from './worlds.js'
 import { initialWinter, teeth, fan, winterControls } from './winter.js'
 import { facingOf } from './tread.js'
+import { advanceFall, autumnSeal, initialFall, moonView, turns } from './fall.js'
 import { axes, depth, initialCube, open, returnTurn, seal, sealed, turned, unlocked } from './cube.js'
 
-export function createMotion(cat, stage, sound, level = 'ascent') {
+export function createMotion(cat, stage, sound, level = 'ascent', { power = true } = {}) {
+  const fall = level === 'fall' || level === 'moon'
   // Entering a later level directly leaves the way back open.
   const mechanism = {
     ...initialCloister(),
@@ -21,6 +23,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     ...initialWinter(),
     ...initialSummer(),
     ...initialStream(),
+    ...(fall ? { ...initialFall(), [springSeal]: Number(power) } : {}),
     ...(level === 'taj' ? { crank: 2 } : {}),
     ...(level === 'cube' || level === 'spring' ? { crank: 2, lamp: 2 } : {}),
   }
@@ -217,6 +220,19 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       state.breaker = null
     },
   })
+  if (fall) {
+    let direction = 1
+    drives.season = {
+      world: 'fall', ...stop('season', {}, turns), teeth: 7, glide: 1.12,
+      step: () => direction,
+      settle(end) {
+        if (end === 0 || end === turns) direction = end ? -1 : 1
+      },
+      tick: i => sound.note(84 + (i % 7) * 5, 0.18, 0.029),
+      latch: end => sound.note(110 * 2 ** (end / turns), 0.85),
+    }
+    Object.assign(drives[autumnSeal], { world: 'moon', teeth: 1, step: start => 1 - 2 * start })
+  }
   // A drag is always measured from the original position. Reversing the
   // hand retraces the exact same steps, wheel rotation and stone gears.
   function engage(kind) {
@@ -273,6 +289,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
   function tap(target) {
     if (busy()) return false
     if (!target) return refuse()
+    if (state.world === 'fall' && target === 'tip' && state.view === moonView) target = 'sill'
     if (state.node === target) {
       cat.look()
       return true
@@ -295,40 +312,54 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     track = build ? build(path, facingOf(pose), nodes) : makeTrack(path, pose.yaw, nodes)
     distance = -settle
     if (door) {
-      const walk = Math.abs(nodes.beyond[2] - nodes[goal][2])
+      const walk = door.lunar
+        ? Math.hypot(...nodes.beyond.map((v, i) => v - nodes[goal][i]))
+        : Math.abs(nodes.beyond[2] - nodes[goal][2])
       const returning = door.back === state.world
       // Even from a standing start on the last slab, give the camera time
       // to swing behind Minoky before the seam begins to open.
       if (returning && door.stage !== undefined)
         distance = Math.min(distance, track.length - walk - depth.boards - 1.72 * returnTurn)
+      // Hold the perspective join until the tail clears the front lip.
+      // A tap very close to the gate still needs time for the camera swing.
+      const seam = track.seams.at(-1)
+      let approachRun = 6
+      if (door.lunar) {
+        approachRun = seam ? Math.min(door.run, track.length - walk - seam.at - 1.12) : door.run
+        distance = Math.min(distance, track.length - walk - approachRun)
+      } else if (returning && door.stage !== undefined && seam) {
+        approachRun = track.length - walk - seam.at
+      }
       state.passage = {
         time: 0,
         door,
         returning,
         // Stay orthographic through the final join, even for a single
         // long tap from the court all the way to the theatre.
-        approachRun: returning && door.stage !== undefined && track.seams.length
-          ? track.length - walk - track.seams.at(-1).at
-          : 6,
+        approachRun,
         crossed: false,
         travel: distance - track.length + walk,
         beyond: walk,
         // The portal plane can be inset from the walking threshold.
-        depth: Math.abs(nodes.beyond[2] - door.z),
+        depth: door.lunar ? walk : Math.abs(nodes.beyond[2] - door.z),
         exit: 0,
       }
     }
     return true
   }
   function walk(dt) {
+    const passage = state.passage
+    // A second visit can start on the last board while the leaf is still in flight.
+    const waiting = passage?.door.lunar && !passage.returning && mechanism.leaf < 1
+    const limit = waiting ? track.length - passage.beyond - passage.approachRun : track.length + settle
+    if (distance >= limit) return
     const previous = distance
     const speed =
       distance < track.pivot && track.pivot > 0
         ? 1.04
         : 1.72 - 0.68 * Math.abs(pose.pitch) - 0.3 * Math.abs(pose.bend)
-    const passage = state.passage
     const slow = passage ? smooth(clamp((passage.travel + 3) / 2)) : 0
-    distance = Math.min(track.length + settle, distance + dt * (speed - 0.67 * slow))
+    distance = Math.min(limit, distance + dt * (speed - 0.67 * slow))
     if (passage) {
       passage.time += dt
       const travel = distance - track.length + passage.beyond
@@ -348,6 +379,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     if (passage) {
       state.world = beyond(passage.door, state.world)
       state.node = passage.door.arrive[state.world]
+      if (passage.door.lunar) state.view = passage.returning ? moonView : 0
       points = currentPoints()
       state.locks = {}
       if (passage.door.offset) {
@@ -388,8 +420,8 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       state.passage.exit = clamp(state.passage.exit + dt / 2.65)
       if (state.passage.exit === 1) {
         if (state.passage.door.back === 'cube' && !state.passage.returning) state.cubeReveal = 0
+        if (!state.passage.door.lunar) state.view = worlds[state.world].view ?? 0
         state.passage = null
-        state.view = worlds[state.world].view ?? 0
       }
     }
     // The tomb answers the lantern the moment its light arrives or is cut.
@@ -408,6 +440,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       advanceStream(mechanism, dt, alignedView ? angle : null)
       if (!running && mechanism.powered) sound.chord([220, 330, 440, 659.25])
     }
+    if (state.world === 'fall' && !drive && !animation) advanceFall(state, dt, sound)
     updateLocks(state, worlds[state.world].controls, dt, sound)
     cat.update(dt, time, pose, state.ending ? 0.6 : angle)
   }
@@ -422,7 +455,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       return !!track && !track.seams.length && !state.passage
     },
     get busy() {
-      return !!(animation || drive)
+      return !!(animation || drive || state.passage?.door.lunar)
     },
     get points() {
       return points

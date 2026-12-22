@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import { color, mix, screenUV, texture, uniform } from 'three/tsl'
 import { clamp, smooth, angleFor, elevation, rearTilt } from './level.js'
 import { beyond, doorOpen, worlds } from './worlds.js'
+import { bearing, distanceToMoon, fallCamera, moonApproach, moonCamera } from './fall.js'
 import { depth, returnTurn } from './cube.js'
 
 // A vertical seam rises from the floor, then parts like theatre curtains.
@@ -42,7 +43,7 @@ function returnFrame(scene) {
 
 // Hide the apertures in the destination pass so looking back never samples
 // the current target.
-export function createPortal(scene, groups, traveller, backdrops, doors, theatre) {
+export function createPortal(scene, groups, traveller, backdrops, doors, theatre, moon) {
   const makeTarget = () => new T.RenderTarget(1, 1, { type: T.UnsignedByteType })
   // Only the stage Minoky is crossing needs a live portal.
   const stageTarget = makeTarget()
@@ -167,9 +168,8 @@ export function createPortal(scene, groups, traveller, backdrops, doors, theatre
     current = world
     if (passage) {
       const { door, returning } = passage
-      const pastDoor = returning
-        ? camera.position.z > door.z - 0.08
-        : camera.position.z < door.z + 0.08
+      const plane = door.lunar ? distanceToMoon(camera.position) : camera.position.z - door.z
+      const pastDoor = (returning ? -plane : plane) < 0.08
       const destination = returning ? door.front : door.back
       // The orbit and pullback can take the eye back across the plane.
       // Commit once, at the latest when the walk ends and the world changes.
@@ -272,6 +272,8 @@ export function createPortal(scene, groups, traveller, backdrops, doors, theatre
         for (const { pane } of panes) pane.visible = true
       }
     }
+    if (moon && (current === 'fall' || current === 'moon'))
+      moon(renderer, scene, camera, traveller, show, state, current, time)
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     show(current, camera)
     if (rim) rim.frame.visible = showRim
@@ -289,6 +291,26 @@ export function createPortal(scene, groups, traveller, backdrops, doors, theatre
 
 export function followThrough(passage, angle, basePitch) {
   const { travel, time, returning, exit, door } = passage
+  if (door.lunar) {
+    const axis = door.axis + (returning ? Math.PI : 0)
+    const home = returning ? bearing : angleFor(0) + moonCamera.offset
+    const delta = value => Math.atan2(Math.sin(value - axis), Math.cos(value - axis))
+    const enter = moonApproach(passage)
+    const orbit = smooth(clamp(exit / 0.76))
+    const release = smooth(clamp((exit - 0.45) / 0.55))
+    // Close in along the clear side of the bough before turning behind
+    // Minoky. A simultaneous orbit and zoom would cut through the crown.
+    const dolly = returning ? enter : 1 - (1 - enter) ** 2.4
+    const turn = returning ? enter : smooth(clamp((enter - 0.19) / 0.81))
+    return {
+      approach: dolly * (1 - release),
+      orbit,
+      lift: 0,
+      yaw: axis + delta(angle) * (1 - turn) + delta(home) * orbit,
+      pitch: T.MathUtils.lerp(T.MathUtils.lerp(basePitch, 0.14, enter),
+        returning ? fallCamera.elevation : moonCamera.elevation, orbit),
+    }
+  }
   // The camera comes to rest on the opening view of the world it enters.
   const { view = 0, camera } = worlds[returning ? door.front : door.back]
   const home = angleFor(view) + (camera?.offset ?? 0)

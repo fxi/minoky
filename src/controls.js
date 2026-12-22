@@ -17,6 +17,7 @@ export const gripRadius = (control, px, nearestLanding = Infinity) =>
 // handle. The moving path can be occupied at a named end or between nodes.
 export function controlMode(state, kind) {
   const { node, rest } = state
+  if (kind === 'season') return node === 'start' && !rest && !state.walking ? 'free' : 'locked'
   if (kind.startsWith('seal_')) {
     if (!onSealPlate(state)) return 'locked'
     if (kind === springSeal && !state.mechanism.powered && !connected(state.mechanism)) return 'locked'

@@ -13,6 +13,7 @@ import { controlMode, gripRadius } from './controls.js'
 import { domeView, waterDomes, cameraYaw, domeFrame, insideDome, skyDisc, sweep } from './dome.js'
 import { basinSun, sunDrag } from './basin.js'
 import { sunlight, summerDrag } from './summer.js'
+import { branchDepth, onMoon } from './fall.js'
 import { coatDepth } from './winter.js'
 import { lightPath } from './taj.js'
 import {
@@ -39,7 +40,8 @@ async function play() {
   })
   const params = new URLSearchParams(location.search)
   const basin = params.has('basin')
-  const [stage, cat] = await Promise.all([createStage({ basin }), createCat(), renderer.init()])
+  const fall = params.has('fall')
+  const [stage, cat] = await Promise.all([createStage({ basin, fall }), createCat(), renderer.init()])
   renderer.setClearColor(0, 0)
   const dolly = new T.PerspectiveCamera()
   const overview = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 110)
@@ -147,10 +149,18 @@ async function play() {
       top = middle + span / 2
       bottom = middle - span / 2
     }
-    const h = Math.max(top - bottom, ((right - left) * height) / width) / (zoom + 0.72 * finale)
-    const follow = clamp(1 - 1 / zoom + (dome || state.world === 'cube' ? 0 : 0.04) + finale * 0.78)
-    const centerX = T.MathUtils.lerp((left + right) / 2, catPos.dot(screenX), follow)
-    const centerY = T.MathUtils.lerp((top + bottom) / 2, catPos.dot(screenY) + 0.76, follow)
+    const meadow = state.world === 'fall'
+    if (meadow) {
+      left = right = 0
+      bottom = -6.9
+      top = 17.35
+    }
+    const span = meadow ? 24 : right - left
+    const h = Math.max(top - bottom, span * height / width) /
+      (zoom + 0.72 * finale)
+    const focus = clamp(1 - 1 / zoom + (dome || meadow || state.world === 'cube' ? 0 : 0.04) + finale * 0.78)
+    const centerX = T.MathUtils.lerp((left + right) / 2, catPos.dot(screenX), focus)
+    const centerY = T.MathUtils.lerp((top + bottom) / 2, catPos.dot(screenY) + 0.76, focus)
     const center = screenX
       .clone()
       .multiplyScalar(centerX)
@@ -161,12 +171,14 @@ async function play() {
     // comes down to Minoky's height, preserving framing at the focus plane.
     if (approach > 0.001) {
       camera = dolly
-      const { travel, returning, beyond, depth } = state.passage
+      const { travel, returning, beyond, depth, door: gate } = state.passage
       const stride = smooth(clamp(travel / (returning ? 1.65 : 3.1)))
       const focus = catPos.clone().add(new T.Vector3(0, 0.96 - 0.31 * stride, 0))
       center.lerp(focus, approach)
       const door = clamp(1.15 / aspect, 1.72, 2.6)
-      const close = T.MathUtils.lerp(door, returning ? 1.47 : 1.86, returning ? lift : stride)
+      const close = gate.lunar
+        ? T.MathUtils.lerp(clamp(1.02 / aspect, 1.53, 2.04), returning ? 1.1 : 1.6, stride)
+        : T.MathUtils.lerp(door, returning ? 1.47 : 1.86, returning ? lift : stride)
       const swing = returning ? smooth(clamp((orbit - 0.43) / 0.5)) : orbit
       const half = T.MathUtils.lerp(h / 2, close + 0.72 * swing, approach)
       // On a short landing, bring the eye up to the doorway by the last
@@ -199,8 +211,10 @@ async function play() {
     camera.updateMatrixWorld()
     // Keep the physical pose for the shadow and reflection, then give
     // the coat the depth of the front lip for this render only.
-    const bias = state.world === 'winter' && camera.isOrthographicCamera
-      ? coatDepth(catPos, eye, motion.pose.up, state.mechanism) : 0
+    let bias = 0
+    if (state.world === 'winter' && camera.isOrthographicCamera)
+      bias = coatDepth(catPos, eye, motion.pose.up, state.mechanism)
+    if (meadow && camera.isOrthographicCamera) bias = branchDepth(catPos, eye)
     stage.animate(time, state, cat, motion.pose, camera, bias)
     if (bias) catPos.addScaledVector(eye, bias)
     cat.visibility(camera)
@@ -286,7 +300,7 @@ async function play() {
         ({ control, knob }) =>
           (!control.views || control.views.includes(state.view)) &&
           (!control.shown || control.shown(state)) &&
-          knob.distanceTo(p) < gripRadius(control, px, landing)
+          (control.hit ? control.hit(project, p, px) : knob.distanceTo(p) < gripRadius(control, px, landing))
       ) ?? null
     )
   }
@@ -303,6 +317,14 @@ async function play() {
   function tap(x, y) {
     if (state.ending) return
     const p = new T.Vector2(x, y)
+    if ((state.world === 'fall' || state.world === 'moon') && onMoon(state, project, p, px))
+      return motion.tap(state.world === 'moon' ? 'door' : 'tip')
+    if (state.world === 'fall') {
+      if (state.mechanism.season < 10.5 && stage.oak.rustle(project, p, px, time)) {
+        sound.wind(0.57)
+        return cat.look()
+      }
+    }
     const target = pickPath(state, motion.points, project, p, px)
     // A tap on Minoky is a pat, unless it names a place a stride away.
     const apart = target
@@ -449,7 +471,7 @@ async function play() {
       zoom = 1
       railFocus = 0
       angle = angleFor(worlds[id].view ?? 0)
-      motion = createMotion(cat, stage, sound, id)
+      motion = createMotion(cat, stage, sound, id, { power: params.get('power') !== 'off' })
       cat.reset()
       state = motion.state
       sound.chord(
@@ -530,7 +552,7 @@ async function play() {
     motion.update(dt, time, yaw)
     if (!completed && state.completed) menu.finish()
     if (before !== state.world) {
-      angle = angleFor(worlds[state.world].view ?? 0)
+      angle = angleFor(state.passage?.door.lunar ? state.view : worlds[state.world].view ?? 0)
       zoom = 1
       menu.arrive(levelOf(state.world))
     }
@@ -583,7 +605,8 @@ async function play() {
       ),
     })
   }
-  if (params.has('spring')) menu.launch('spring', false)
+  if (fall) menu.launch('fall', false)
+  else if (params.has('spring')) menu.launch('spring', false)
   else if (basin) menu.launch('basin', false)
   render(previous)
 }

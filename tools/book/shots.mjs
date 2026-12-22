@@ -41,7 +41,19 @@ function streamAt(sluice, elapsed = 0, seconds = 8) {
 }
 const circuit = streamAt(1)
 const spring = (view, rack = 0) => stream('boards', null, view, { mechanism: { ...(view === 1 ? circuit : { sluice: 1 }), rack } })
+const oak = scene('fall')
+const dusk = { season: 12, gust: 1, leaf: 1 }
+const meadow = season => oak('start', 24.9, 0, {
+  centre: 'foot', shift: [0, 5.44, -2.01], sit: 1, mechanism: { season },
+})
 export const shots = {
+  leafFall: meadow(8),
+  midsummer: { ...meadow(0), span: 33.5 },
+  calendar: oak('start', 5.4, 0, { shift: [0.4, 0.44, -1.4], mechanism: { season: 1.3 } }),
+  causeway: oak('start', 10.4, 0, { centre: ['start', 'foot', .68], shift: [0, .92, 0], mechanism: dusk }),
+  branches: oak('crown', 8, 0, { centre: ['spur','far'], shift: [0, .7, 0], mechanism: dusk }),
+  leafMoon: oak('tip', 11.7, 1, { centre: 'far', shift: [0, 1.89, 0], mechanism: { ...dusk, seal_autumn: 1 } }),
+  observatory: scene('moon')('centre', 24.5, 0, { sit: 1, centre: ['landing', 'centre'], shift: [0, 3.15, 0], mechanism: { ...dusk, seal_autumn: 1 } }),
   garden:stream('boards',null), loop:spring(1,1), dry:spring(0), behindMill:spring(2,1), upper:spring(3,1),
   sprinkle:stream('boards',10,1,{centre:'disc',shift:[2.5,7.12,0.95],mechanism:streamAt(1,0,0.87)}),
   shower:stream('boards',10,1,{centre:'disc',shift:[2.5,7.12,0.95],mechanism:streamAt(1,0,3)}),

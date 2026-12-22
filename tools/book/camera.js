@@ -9,6 +9,7 @@ import { liftPoints } from '../../src/taj.js'
 import { angleFor, elevation, rearTilt, findPath } from '../../src/level.js'
 import { flatPose, makeTrack } from '../../src/gait.js'
 import { makeFrameTrack } from '../../src/tread.js'
+import { branchDepth } from '../../src/fall.js'
 import { coatDepth } from '../../src/winter.js'
 import { updateLocks } from '../../src/controls.js'
 import { turned, initialCube, open, axes, stages } from '../../src/cube.js'
@@ -17,7 +18,7 @@ const renderer = new T.WebGPURenderer({ antialias: true, alpha: true, forceWebGL
 const still = { sit: 0, sleep: 0, groom: 0, rub: 0, beg: 0 }
 // Build the seeded concrete textures before loading the model. Concurrent
 // loaders otherwise consume random IDs in an order set by I/O completion.
-const stage = await createStage({ basin: true })
+const stage = await createStage({ basin: true, fall: location.search.includes('fall') })
 const cat = await createCat({ update: () => still })
 await renderer.init()
 stage.traveller.add(cat.scene)
@@ -78,7 +79,8 @@ window.capture = async (shot, width, height, benchmark = false) => {
   // Settle the pose and advance an integer number of breathing cycles
   // so a single-plate export matches the same view in the complete book.
   cat.update(6 * Math.PI / 2.8, 3, pose, yaw)
-  const bias = world === 'winter' ? coatDepth(pos, eye, pose.up, state.mechanism) : 0
+  const bias = world === 'fall' ? branchDepth(pos, eye)
+    : world === 'winter' ? coatDepth(pos, eye, pose.up, state.mechanism) : 0
   function frame(step) {
     clock += step
     pos.fromArray(pose.position)
