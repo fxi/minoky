@@ -176,6 +176,7 @@ export async function createStage({ basin = false } = {}) {
       const local = worlds[state.world].controls.find((control) => control.station && control.shown(state))
       reveal(camera, cat, time, local && local.at(local.value(state)))
     } else if (!state.preview && !camera?.isOrthographicCamera) groups[state.world].updateMatrixWorld()
+    const atStream = state.world === 'spring'
     const atPool = state.world === 'basin'
     if (atPool) pool.update(state, cat, parts, time)
     const atSea = state.world === 'summer'
@@ -201,7 +202,7 @@ export async function createStage({ basin = false } = {}) {
           through
         )
       : light(state.world)
-    cast.material.opacity = (atPool || atSea ? 0 : 1) * 0.44 * moonlight * level * clamp(shadowUp.y)
+    cast.material.opacity = (atPool || atSea || atStream ? 0 : 1) * 0.44 * moonlight * level * clamp(shadowUp.y)
     cast.position.copy(cat.position)
     const sun = state.world === 'winter' ? winterDome.sun : state.world === 'cube' ? cubeDome.sun : null
     cast.rotation.z = sun ? Math.atan2(sun[0], sun[2]) : 0.45

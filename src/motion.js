@@ -1,3 +1,4 @@
+import { advanceStream, initialStream, flight, streamControls } from './stream.js'
 import { basinControls, bridgeJoined } from './basin.js'
 import { initialSummer, summerControls, crossings, aligned } from './summer.js'
 import { clamp, smooth, steps, turn, viewFor } from './level.js'
@@ -19,8 +20,9 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     ...initialCube(),
     ...initialWinter(),
     ...initialSummer(),
+    ...initialStream(),
     ...(level === 'taj' ? { crank: 2 } : {}),
-    ...(level === 'cube' ? { crank: 2, lamp: 2 } : {}),
+    ...(level === 'cube' || level === 'spring' ? { crank: 2, lamp: 2 } : {}),
   }
   let track, goal, distance, drive, animation
   const state = {
@@ -128,6 +130,17 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       },
     }
   }
+  for (const { kind } of streamControls) {
+    const stairs = kind === 'rack'
+    drives[kind] = {
+      world: 'spring',
+      ...stop(kind, { 1: stairs ? [220, 330, 440] : [146.83, 220] }, 1),
+      glide: stairs ? 1.65 : 1.08,
+      teeth: stairs ? flight.count - 1 : 7,
+      step: (from) => 1 - 2 * from,
+      tick: (i) => (stairs ? sound.note(120 * 2 ** (i / flight.count), 0.15, 0.04) : sound.stoneClick?.()),
+    }
+  }
   const basin = level === 'basin'
   for (const { kind, range } of basin ? basinControls : summerControls) {
     if (kind !== 'sun' && kind !== 'shutter') continue
@@ -171,9 +184,15 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       latch: () => sound.chord(open(mechanism) < 0 ? notes : notes.map((n) => n * 1.5)),
     }
   })
-  // The seal of a stage only moves under Minoky's eyes: she has to stand
-  // on the plate in front of it. The fifth one rings the whole chord.
-  sealed.forEach((world, i) => {
+  // Spring latches under the paws. All other seals have a manual switch.
+  // The fifth one rings the whole chord, in any order.
+  function ringSeal(world, end) {
+    if (end && unlocked(mechanism)) sound.chord([261.63, 329.63, 392, 523.25, 659.25])
+    else if (world === 'spring') sound.chord([196, 294, 392, 493.88, 587.33])
+    else sound.note(end ? 261.63 * [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3][sealed.indexOf(world)] : 196, 0.6)
+  }
+  sealed.forEach((world) => {
+    if (world === 'spring') return
     const key = seal(world)
     const toggle = world === 'winter' || world === 'summer'
     drives[key] = {
@@ -184,10 +203,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       teeth: toggle ? 1 : 6,
       step: toggle ? (start) => 1 - 2 * start : undefined,
       tick: () => sound.stoneClick?.(),
-      latch: (end) =>
-        end && unlocked(mechanism)
-          ? sound.chord([261.63, 329.63, 392, 523.25, 659.25])
-          : sound.note(end ? 261.63 * [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3][i] : 196, 0.6),
+      latch: (end) => ringSeal(world, end),
     }
   })
   // A drag is always measured from the original position. Reversing the
@@ -238,7 +254,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       const time = d.glide ? Math.max(0.16, d.glide * Math.abs(end - start)) : 0.16
       animate(time, (t) => {
         const value = start + (end - start) * t
-        if (d.world === 'winter' || d.world === 'summer' || d.world === 'basin') advance(d, value)
+        if (d.glide && d.world !== 'cube') advance(d, value)
         else d.set(value)
       }, latch)
     }
@@ -333,6 +349,10 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       state.rest = goal
     }
     if (basin && state.node === 'disc') sound.chord([196, 294, 392, 493.88, 587.33])
+    if (state.world === 'spring' && state.node === 'disc' && !mechanism[seal('spring')]) {
+      mechanism[seal('spring')] = 1
+      ringSeal('spring', 1)
+    }
     checkGoal()
   }
   function update(dt, time, angle) {
@@ -367,6 +387,15 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       lit = shining
       if (lit) sound.chord([392, 493.88, 587.33, 783.99])
       else if (state.world === 'taj') sound.note(174.61, 0.7, 0.05)
+    }
+    if (state.world === 'spring') {
+      const running = mechanism.powered
+      // The camera leaves the join on the return dolly, even if the
+      // player's last orthographic view was still aligned.
+      const p = state.passage
+      const alignedView = !p || (p.returning && p.travel <= -p.approachRun)
+      advanceStream(mechanism, dt, alignedView ? angle : null)
+      if (!running && mechanism.powered) sound.chord([220, 330, 440, 659.25])
     }
     updateLocks(state, worlds[state.world].controls, dt, sound)
     cat.update(dt, time, pose, state.ending ? 0.6 : angle)

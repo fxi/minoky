@@ -86,6 +86,7 @@ try {
     const dir = '.test-results/book'
     await mkdir(dir, { recursive: true })
     for (const [name, shot] of Object.entries(shots)) {
+      if (flags.includes('--spring') && shot.world !== 'spring') continue
       if (flags.includes('--basin') && shot.world !== 'basin') continue
       if (flags.includes('--theatre') && !['winter', 'cube'].includes(shot.world)) continue
       if (flags.includes('--summer') && shot.world !== 'summer') continue

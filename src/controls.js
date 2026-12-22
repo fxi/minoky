@@ -1,3 +1,4 @@
+import { streamLock } from './stream.js'
 import { basinLock } from './basin.js'
 import { canTurnCrank } from './cloister.js'
 import { liftFace } from './taj.js'
@@ -15,6 +16,7 @@ export const gripRadius = (control, px, nearestLanding = Infinity) =>
 // handle. The moving path can be occupied at a named end or between nodes.
 export function controlMode(state, kind) {
   const { node, rest } = state
+  if (state.world === 'spring') return streamLock(state, kind) ? 'locked' : 'free'
   if (state.world === 'basin') return basinLock(state, kind) ? 'locked' : 'free'
   if (kind.startsWith('seal_')) return onSealPlate(state) ? 'free' : 'locked'
   if (kind === 'span') return liftFace(state) ? 'carrier' : 'free'

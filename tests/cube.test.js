@@ -32,7 +32,7 @@ function setup() {
   const { state } = motion
   const pos = cat.scene.position
   let frame = 0
-  const tick = () => motion.update(1 / 60, ++frame / 60, angleFor(state.view))
+  const tick = () => motion.update(1 / 60, ++frame / 60, angleFor(state.view) + (worlds[state.world].camera?.offset ?? 0))
   function walk(slot) {
     assert.ok(motion.tap(slot), state.node + ' to ' + slot)
     const camera = worlds[state.world].camera
@@ -55,7 +55,18 @@ function setup() {
     motion.release()
     for (let i = 0; i < 90; i++) tick()
   }
-  return { motion, state, pos, tick, walk, swing }
+  function crossSpring() {
+    assert.equal(motion.tap('disc'), false)
+    assert.equal(motion.engage('rack'), false)
+    swing('sluice', 1)
+    state.view = 1
+    for (let i = 0; i < 420; i++) tick()
+    assert.ok(state.mechanism.powered)
+    swing('rack', 1)
+    assert.equal(state.mechanism[seal('spring')], 0)
+    walk('disc')
+  }
+  return { motion, state, pos, tick, walk, swing, crossSpring }
 }
 
 // Every orientation of the die that the two wheels can reach.
@@ -210,20 +221,19 @@ test('the stair starts at the tomb and every tread can be picked from all four v
 })
 
 test('step on to the stage in front, come back, and be refused a stage on its side', () => {
-  const { motion, state, walk, swing, tick } = setup()
+  const { motion, state, walk, swing, tick, crossSpring } = setup()
   walk('stage0')
   assert.equal(state.world, 'spring')
   assert.equal(state.node, 'boards')
-  walk('centre')
+  near(worlds.spring.points.sill, cubePoints.stage0)
   // The wheels belong to the quay.
   assert.equal(motion.engage('spin'), false)
-  // The seal answers her on its plate, and only there.
-  assert.ok(motion.engage(seal('spring')))
-  motion.drag(1)
-  motion.release()
-  for (let i = 0; i < 30; i++) tick()
+  // Leave without solving, then play the aqueduct and walk out while wet.
+  walk('sill')
+  assert.equal(state.mechanism[seal('spring')], 0)
+  walk('stage0')
+  crossSpring()
   assert.equal(state.mechanism[seal('spring')], 1)
-  walk('boards')
   assert.equal(motion.engage(seal('spring')), false)
   assert.equal(motion.engage(seal('winter')), false)
   walk('sill')
@@ -247,10 +257,16 @@ test('step on to the stage in front, come back, and be refused a stage on its si
   assert.deepEqual(state.mechanism.die, initialCube().die)
   walk('stage0')
   assert.equal(state.world, 'spring')
+  assert.equal(state.mechanism[seal('spring')], 1)
+  assert.equal(state.mechanism.rack, 1)
+  assert.equal(state.mechanism.powered, false)
+  assert.equal(state.mechanism.runs.length, 0)
+  walk('disc')
+  assert.equal(state.mechanism[seal('spring')], 1)
 })
 
 test('five seals open the door at the far end of the sky', () => {
-  const { state, motion, walk, swing, tick } = setup()
+  const { state, motion, walk, swing, tick, crossSpring } = setup()
   // The shortest way round to each stage, found over the three axes.
   function bring(index) {
     const seen = new Map([[state.mechanism.die.join(), []]])
@@ -307,11 +323,14 @@ test('five seals open the door at the far end of the sky', () => {
       swing('sun', -4)
       swing('shutter', -2)
       walk('centre')
-    } else walk('centre')
-    assert.ok(motion.engage(seal(world)))
-    motion.drag(0.8)
-    motion.release()
-    for (let i = 0; i < 30; i++) tick()
+    } else if (world === 'spring') crossSpring()
+    else walk('centre')
+    if (world !== 'spring') {
+      assert.ok(motion.engage(seal(world)))
+      motion.drag(0.8)
+      motion.release()
+      for (let i = 0; i < 30; i++) tick()
+    }
     assert.equal(state.mechanism[seal(world)], 1)
     if (world === 'winter') {
       walk('wheel')

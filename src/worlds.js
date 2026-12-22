@@ -1,10 +1,11 @@
+import { streamCamera, streamControls, streamEdges, streamPoints } from './stream.js'
 import { basinControls, basinEdges, basinPoints, pickShadow } from './basin.js'
 import { summerPoints, summerControls, summerEdges, summerPoint, solariumSea, pickSummerShadow } from './summer.js'
 import { makeFrameTrack } from './tread.js'
 import { places, gripPosition, ascentEdges } from './level.js'
 import { cloisterPoints, cloisterEdges, sliderPosition } from './cloister.js'
 import { tajPoints, tajEdges, spanKnob, lampKnob, lightPath } from './taj.js'
-import { cubePoints, cubePoint, cubeEdges, start, gate, die, stages, stagePoints, stageEdges, open, unlocked } from './cube.js'
+import { cubePoints, cubePoint, cubeEdges, start, gate, die, sealPlate, stages, stagePoints, stageEdges, open, unlocked } from './cube.js'
 import { cubeControls, cubePick, sealControl, sealWorlds } from './gyro.js'
 import { winterPoints, winterEdges, winterCamera, winterControls, iceRail, stagePoint } from './winter.js'
 
@@ -144,7 +145,17 @@ for (const { world } of stages) {
     controls: sealWorlds.includes(world) ? [sealControl(world)] : [],
   }
 }
-// Optional one-pool study, separate from the six faces and saved game.
+worlds.spring = {
+  points: streamPoints, start: 'boards',
+  level: 'cube',
+  camera: streamCamera,
+  track: makeFrameTrack,
+  spans: streamEdges, arches: { sill: die.opening * 0.8 },
+  plate: { station: 'disc', ...sealPlate },
+  frame: Object.values(streamPoints),
+  controls: streamControls,
+}
+// Optional study, separate from the six faces and saved game.
 worlds.basin = {
   points: basinPoints, start: 'start',
   camera: { elevation: 0.315, rearTilt: 0, offset: -0.48 },

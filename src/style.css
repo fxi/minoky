@@ -45,7 +45,7 @@ canvas {
   box-shadow: 0 0 6px #9ec3ff;
 }
 /* Overcast noon on raw concrete: the haze thickens towards the ground. */
-#world[data-scene='cube'] #mist {
+#world[data-scene='cube']:where(:not([data-stage='spring'])) #mist {
   background: linear-gradient(#f2f0eb44, transparent 20%, transparent 70%, #c3c9d255 90%, #aab1bd99 104%),
     radial-gradient(ellipse at 50% 46%, transparent 60%, #e9e7e255);
 }
@@ -64,7 +64,7 @@ canvas {
 #world:is([data-stage='summer'], [data-stage='basin']) #mist {
   background: linear-gradient(transparent 79%, #08345742), radial-gradient(ellipse, transparent 58%, #80553216);
 }
-#world:is([data-stage='summer'], [data-stage='basin']) #motes { display: none }
+#world:is([data-stage='summer'], [data-stage='basin'], [data-stage='spring']) #motes { display: none }
 /* The corners of the frozen lake fall into charcoal. */
 #world[data-scene='cube'][data-stage='winter'] #mist {
   background: linear-gradient(transparent 72%, #211e2124 90%, #110f1099 104%),

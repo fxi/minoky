@@ -17,8 +17,9 @@ const [engine = 'chromium', executablePath] = process.argv
   .slice(2)
   .filter((arg) => !arg.startsWith('--'))
 const basin = process.argv.includes('--basin')
+const spring = process.argv.includes('--spring') && !process.argv.includes('--cube')
 const landscape = process.argv.includes('--landscape')
-const season = ['winter', 'summer'].find((id) => process.argv.includes('--' + id))
+const season = ['winter', 'summer', 'spring'].find((id) => process.argv.includes('--' + id))
 const prefix = engine + (landscape ? '-wide' : '')
 let browser
 async function play() {
@@ -58,7 +59,7 @@ async function play() {
         })
     })
   }
-  await page.goto(vite.resolvedUrls.local[0] + (basin ? '?test&basin' : '?test'))
+  await page.goto(vite.resolvedUrls.local[0] + (spring ? '?test&spring' : basin ? '?test&basin' : '?test'))
   await page.waitForFunction(() => window.minoky || !document.querySelector('#error').hidden)
   // Sample every rendered frame, including those between Playwright actions.
   await page.evaluate(() => {
@@ -276,9 +277,9 @@ async function play() {
       await page.touchscreen.tap(x + (x - u) * 1.6, y + (y - v) * 1.6 - 30)
       await page.waitForFunction(() => window.minoky().passage?.travel >= 0.3)
       await shot('cube-enter-' + scene)
-      if (scene === 'winter') {
+      if (scene === 'winter' || scene === 'spring') {
         await page.waitForFunction(() => window.minoky().passage?.exit >= 0.5)
-        await page.screenshot({ path: '.test-results/' + prefix + '-winter-reveal.png' })
+        await page.screenshot({ path: '.test-results/' + prefix + '-' + scene + '-reveal.png' })
       }
       await arrived(scene)
       await idle()
@@ -466,11 +467,27 @@ async function play() {
       await shot('winter-home')
       await leave()
     }
+    const visitSpring = async () => {
+      await springWalk()
+      await leave()
+      assert.equal((await status()).node, 'apron')
+      assert.equal((await status()).mechanism[C.seal('spring')], 1)
+      await shot('cube-spring-lit')
+      if (season === 'spring') {
+        await enter('spring')
+        const { mechanism } = await status()
+        assert.equal(mechanism[C.seal('spring')], 1)
+        assert.equal(mechanism.rack, 1)
+        assert.equal(mechanism.powered, false)
+        await leave()
+      }
+    }
     if (season) {
       await go('apron')
       await bring(season)
       await enter(season)
       if (season === 'winter') await winterWalk()
+      else if (season === 'spring') await visitSpring()
       else await summerWalk()
       return
     }
@@ -523,6 +540,10 @@ async function play() {
     for (const world of C.sealed) {
       await bring(world)
       await enter(world)
+      if (world === 'spring') {
+        await visitSpring()
+        continue
+      }
       if (world === 'summer') {
         await summerWalk()
         continue
@@ -554,6 +575,101 @@ async function play() {
     assert.equal((await status()).node, 'start')
     assert.equal(await page.evaluate(() => localStorage.getItem('minoky.cube')), 'yes')
     await shot('cube-home')
+  }
+
+  async function springWalk() {
+    if (landscape) await page.setViewportSize({ width: 1194, height: 672 })
+    await screen('playing')
+    await page.evaluate(() => (window.fast = true))
+    const go = async (node) => {
+      await click(node)
+      await idle()
+      assert.equal((await status()).node, node, 'walk to ' + node)
+    }
+    const turn = async (view) => {
+      await page.keyboard.press('ArrowRight')
+      await idle()
+      assert.equal((await status()).view, view)
+    }
+    const tapGrip = async (kind) => {
+      await page.touchscreen.tap(...(await status()).handles[kind].knob)
+      await idle()
+    }
+    await shot('spring-start')
+    assert.equal((await status()).scene, 'spring')
+    assert.equal((await status()).node, 'boards')
+    assert.equal((await status()).mechanism[C.seal('spring')], 0)
+    assert.equal((await status()).handles.rack.mode, 'locked')
+    await tapGrip('rack')
+    assert.equal((await status()).mechanism.rack, 0)
+    await slide('sluice', 1)
+    assert.deepEqual((await status()).mechanism.supply, [])
+    assert.deepEqual((await status()).mechanism.runs, [])
+    await shot('spring-open')
+    assert.equal((await status()).handles.rack.mode, 'locked')
+    await turn(1)
+    await page.waitForFunction(() => window.minoky().mechanism.shower?.age > 0.6)
+    await shot('spring-first-rain')
+    await page.waitForFunction(() => window.minoky().mechanism.runs.length)
+    assert.equal((await status()).mechanism.shower?.stop, null)
+    await shot('spring-fill')
+    await page.waitForFunction(() => window.minoky().mechanism.powered)
+    await page.waitForFunction(() => !window.minoky().mechanism.shower)
+    assert.equal((await status()).mechanism.powered, true)
+    await shot('spring-loop')
+    assert.equal((await status()).handles.rack.mode, 'free')
+    await tapGrip('rack')
+    assert.equal((await status()).mechanism.rack, 1)
+    await shot('spring-stair')
+    const { foot, head } = (await status()).targets
+    await page.touchscreen.tap(...foot.map((v, i) => (v + head[i]) / 2))
+    await idle()
+    assert.ok((await status()).rest?.flight)
+    assert.equal((await status()).mechanism[C.seal('spring')], 0)
+    await shot('spring-half')
+    assert.equal((await status()).handles.rack.mode, 'locked')
+    await tapGrip('rack')
+    assert.equal((await status()).mechanism.rack, 1)
+    await turn(2)
+    await shot('spring-rear')
+    await page.waitForFunction(() => {
+      const { supply, runs, overflow, speed } = window.minoky().mechanism
+      return !supply.length && !runs.length && !overflow.length && speed === 0
+    })
+    await shot('spring-drained')
+    assert.equal((await status()).mechanism.powered, false)
+    await go('disc')
+    assert.equal((await status()).mechanism[C.seal('spring')], 1)
+    await shot('spring-disc')
+    await turn(3)
+    await shot('spring-west')
+    await turn(0)
+    await shot('spring-disc-dry')
+    assert.equal((await status()).mechanism.speed, 0)
+    if (!spring) return
+    await go('boards')
+    await tapGrip('sluice')
+    await turn(1)
+    await page.waitForFunction(() => window.minoky().mechanism.supply.length)
+    await page.waitForFunction(() => {
+      const m = window.minoky().mechanism
+      return !m.shower && !m.supply.length
+    })
+    assert.equal((await status()).handles.rack.mode, 'locked')
+    await tapGrip('sluice')
+    await page.waitForFunction(() => window.minoky().mechanism.powered)
+    await slide('rack', 0)
+    await tapGrip('sluice')
+    await page.waitForFunction(() => window.minoky().mechanism.runs.length === 0)
+    await shot('spring-bypass')
+    assert.equal((await status()).handles.rack.mode, 'locked')
+    assert.equal((await status()).mechanism.sluice, 0)
+    await click('sill')
+    await arrived('cube')
+    for (const id of ['ascent', 'cloister', 'taj', 'cube'])
+      assert.equal(await page.evaluate((id) => localStorage.getItem('minoky.' + id), id), null)
+    assert.deepEqual(errors, [])
+    console.log('Pass — Spring practice in', engine, (await status()).backend)
   }
 
   async function basinWalk() {
@@ -650,6 +766,7 @@ async function play() {
     console.log('Pass — basin in', engine, (await status()).backend)
   }
 
+  if (spring) return springWalk()
   if (basin) return basinWalk()
 
   // 1. Streamlined title screen

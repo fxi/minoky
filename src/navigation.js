@@ -68,23 +68,23 @@ export function pickPath(state, points, project, p, px) {
     const { distance } = projection(p, screen(key), project([x, y + rise, z]))
     test(key, distance * 0.7, Math.max(15, px * 0.94))
   }
-  // The whole inlay leads to its station. Once there the same gesture
-  // is caught by the handle in main.js.
+  // Test the entire projected disc, including the height of its travel.
+  // Its near edge would otherwise select a stop on the incoming path.
+  function onDisc(station, { radius, height }) {
+    const [x, y, z] = points[station]
+    const centre = screen(station)
+    const u = project([x + radius, y, z]).sub(centre)
+    const v = project([x, y, z + radius]).sub(centre)
+    const top = project([x, y + height(1), z])
+    const rel = p.clone().sub(centre.lerp(top, projection(p, centre, top).t))
+    const area = Math.abs(u.cross(v))
+    return area && Math.hypot(rel.cross(u), rel.cross(v)) <= area
+  }
+  const plate = worlds[state.world].plate
+  if (plate && onDisc(plate.station, plate)) return plate.station
   for (const control of worlds[state.world].controls) {
     if (!control.station) continue
-    if (control.plate) {
-      // Resolve the tap in the projected disc's basis. Its near edge
-      // otherwise selects an intermediate stop on the incoming path.
-      const [x, y, z] = points[control.station]
-      const { radius, height } = control.plate
-      const centre = screen(control.station)
-      const u = project([x + radius, y, z]).sub(centre)
-      const v = project([x, y, z + radius]).sub(centre)
-      const top = project([x, y + height(1), z])
-      const rel = p.clone().sub(centre.lerp(top, projection(p, centre, top).t))
-      const area = Math.abs(u.cross(v))
-      if (area && Math.hypot(rel.cross(u), rel.cross(v)) <= area) return control.station
-    }
+    if (control.plate && onDisc(control.station, control.plate)) return control.station
     if (control.shown(state)) continue
     const { distance } = projection(p, project(control.at(0)), project(control.at(control.range)))
     test(control.station, distance * 0.25, Math.max(9, px * 0.55))
@@ -137,7 +137,7 @@ export function pickPath(state, points, project, p, px) {
       }
       test(from, da)
       test(to, db)
-    } else if (edge.flight) {
+    } else if (edge.flight || edge.stops === 1) {
       const count = edge.stops ?? edge.flight.count
       const step = Math.round(t * count)
       test(step === 0 ? from : step === count ? to : { ...edge, t: step / count }, distance)

@@ -37,7 +37,8 @@ async function play() {
     alpha: true,
     antialias: true,
   })
-  const basin = new URLSearchParams(location.search).has('basin')
+  const params = new URLSearchParams(location.search)
+  const basin = params.has('basin')
   const [stage, cat] = await Promise.all([createStage({ basin }), createCat(), renderer.init()])
   renderer.setClearColor(0, 0)
   const dolly = new T.PerspectiveCamera()
@@ -582,7 +583,8 @@ async function play() {
       ),
     })
   }
-  if (basin) menu.launch('basin', false)
+  if (params.has('spring')) menu.launch('spring', false)
+  else if (basin) menu.launch('basin', false)
   render(previous)
 }
 

@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import { color, mix, positionLocal, screenUV, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 import { die, origin } from './cube.js'
 import { lake } from './winter.js'
+import { streamOffset } from './stream.js'
 import { sea, solariumSea, summerPoint } from './summer.js'
 
 // A painted half-dome, measured in radii of the proscenium. The join
@@ -66,7 +67,25 @@ export const winterDome = {
   zenith: 0x50556b,
   disc: 0x982d18,
 }
-export const waterDomes = { basin: basinDome, summer: summerDome, winter: winterDome }
+export const streamDome = {
+  pivot: new T.Vector3(-0.6, 0, 0.9),
+  offset: new T.Vector3(...streamOffset),
+  radius: 15.55,
+  apron: 0.1,
+  depth: 0.344,
+  lift: 0.29,
+  scale: 0.603,
+  sun: directionAt(-1.2, 0.178),
+  clay: directionAt(1.02, 0.26),
+  jade: directionAt(-2.87, 0.25),
+  deep: 0x0f3434,
+  shallows: 0x537c6f,
+  dawn: 0xffe6ce,
+  mist: 0xe5cfc0,
+  zenith: 0x7e9393,
+  disc: 0xe36059,
+}
+export const waterDomes = { spring: streamDome, basin: basinDome, summer: summerDome, winter: winterDome }
 
 export function domeFrame(width, height, camera, stage = basinDome, local = false) {
   const { lift, apron, depth, pivot, offset } = stage

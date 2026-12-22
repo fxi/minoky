@@ -72,8 +72,9 @@ export function createMenu(sound, { start, resume, suspend, look }) {
   // A level is stored as solved under its own name.
   const solved = Object.fromEntries(levels.filter(Boolean).map(({ id }) => [id, get(id)]))
   const open = (index) => index === 0 || !!solved[levels[index - 1]?.id]
+  let practice = false
   function solve(id) {
-    if (solved[id]) return
+    if (practice || solved[id]) return
     solved[id] = true
     save(id, true)
   }
@@ -107,6 +108,9 @@ export function createMenu(sound, { start, resume, suspend, look }) {
 
   function launch(id, gesture = true) {
     if (gesture) sound.start()
+    // The direct Spring link can return through the live theatre door.
+    // Keep that whole run separate from the player's level progress.
+    practice = id === 'spring'
     current = id
     suspended = false
     start(id)
@@ -132,7 +136,7 @@ export function createMenu(sound, { start, resume, suspend, look }) {
   }
 
   el('play').onclick = el('resume').onclick = enter
-  el('restart').onclick = () => launch(current)
+  el('restart').onclick = () => launch(practice ? 'spring' : current)
   document.querySelectorAll('.to-home').forEach((button) => {
     button.onclick = home
   })

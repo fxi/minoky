@@ -93,8 +93,9 @@ function travellerShadow(caster, direction, east, north, height, offset) {
 
 // Both auxiliary views use the hall's local coordinates. Even a sideways
 // preview on the die therefore receives exactly the same shadows.
-export function summerLight(hall, solids, { sun: lightDirection, profiles, summer = false }) {
-  const stage = summer ? summerDome : basinDome
+export function summerLight(hall, solids, options) {
+  const { sun: lightDirection, profiles = [], summer, stage = summer ? summerDome : basinDome, moving } = options
+  const [lightKey, slideKey] = options.shadowKeys ?? ['sun', 'shutter']
   const sea = stage.pivot.y
   const sky = skyMap()
   const reflection = new T.Scene(),
@@ -108,7 +109,7 @@ export function summerLight(hall, solids, { sun: lightDirection, profiles, summe
     magFilter: T.NearestFilter,
   })
   const light = new T.OrthographicCamera(-21, 21, 21, -21, 0.1, 80)
-  const centre = summer ? new T.Vector3(6, 4, -15) : new T.Vector3(7.6, 1.8, 0)
+  const centre = options.centre ?? (summer ? new T.Vector3(6, 4, -15) : new T.Vector3(7.6, 1.8, 0))
   const east = uniform(new T.Vector3()),
     north = uniform(new T.Vector3())
   const direction = uniform(new T.Vector3())
@@ -206,6 +207,18 @@ export function summerLight(hall, solids, { sun: lightDirection, profiles, summe
     mirror.add(new T.Mesh(mesh.geometry, reflected))
   }
 
+  // Moving details in Spring share geometry and materials
+  // with the main pass. Refresh only their low-resolution reflection.
+  const reflectedParts = []
+  moving?.traverse((part) => {
+    if (!part.isMesh || part.isInstancedMesh) return
+    const copy = new T.Mesh(part.geometry, part.material)
+    copy.frustumCulled = copy.matrixAutoUpdate = false
+    mirror.add(copy)
+    reflectedParts.push({ part, copy })
+  })
+  let reflectedAt = -Infinity
+
   const water = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide })
   const p = positionLocal.xz
   const right = uniform(new T.Vector2())
@@ -217,7 +230,7 @@ export function summerLight(hall, solids, { sun: lightDirection, profiles, summe
   const shine = glint.mul(dome.sunlight)
   const spark = smoothstep(0.32, 0.56, slope.y.add(shine.mul(0.12)))
   const skyLight = mix(exposed(positionLocal), 1, smoothstep(0.72, 0.94, seaPosition.length().div(stage.radius)))
-  const blue = mix(color(0x167675), color(0x06313a), smoothstep(0, 0.4, dome.distance))
+  const blue = mix(color(stage.shallows ?? 0x167675), color(stage.deep ?? 0x06313a), smoothstep(0, 0.4, dome.distance))
   const bounce = tint.mul(vec3(0.32, 0.36, 0.34)).mul(slope.y.mul(0.67).add(0.38).max(0))
   const steps = texture(bottom.texture, screenUV.add(slope.mul(vec2(0.012, 0.026)))).rgb
   const caustic = slope.x.add(slope.y).abs().mul(-9).exp()
@@ -238,7 +251,9 @@ export function summerLight(hall, solids, { sun: lightDirection, profiles, summe
     view = new T.Matrix4()
   let setting, lastSun, lastShutter
   function backdrop(renderer, camera, _, size) {
-    const { sun, shutter } = setting
+    // The stream has a fixed sun. Both moving solids invalidate its depth map.
+    const sun = setting[lightKey]
+    const shutter = setting[slideKey]
     const moved = sun !== lastSun || shutter !== lastShutter
     if (moved) {
       direction.value.fromArray(lightDirection(sun)).normalize()
@@ -262,11 +277,22 @@ export function summerLight(hall, solids, { sun: lightDirection, profiles, summe
     const eye = inHall(camera)
     view.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)
     right.value.set(eye.matrixWorld.elements[0], eye.matrixWorld.elements[2])
-    disk.value = dome.update(eye, direction.value.toArray(), size.x, size.y)
+    disk.value = dome.update(eye, stage.sun ?? direction.value.toArray(), size.x, size.y)
 
     const w = Math.ceil(size.x * 0.55),
       rows = Math.ceil(size.y * 0.55)
-    if (moved || !previous.equals(view) || image.width !== w || image.height !== rows) {
+    const refresh = moving && Math.abs(clock.value - reflectedAt) >= 1 / 16
+    if (moved || refresh || !previous.equals(view) || image.width !== w || image.height !== rows) {
+      if (moving) {
+        moving.updateWorldMatrix(true, true)
+        const local = hall.matrixWorld.clone().invert()
+        for (const { part, copy } of reflectedParts) {
+          copy.visible = part.visible
+          copy.matrix.multiplyMatrices(local, part.matrixWorld)
+          copy.matrixWorldNeedsUpdate = true
+        }
+        reflectedAt = clock.value
+      }
       if (!previous.equals(view) || bottom.width !== w || bottom.height !== rows) {
         bottom.setSize(w, rows)
         renderer.setRenderTarget(bottom)

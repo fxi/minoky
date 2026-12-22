@@ -1,4 +1,5 @@
 import { buildSummer } from './solarium.js'
+import { buildStream } from './garden.js'
 import * as T from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { createDome, cubeDome } from './dome.js'
@@ -325,7 +326,6 @@ const walk = ['#f4efe3', '#e2ddd2', '#fcf9f1']
 const ink = ['#343849', '#2a2d3c', '#3d4155']
 const rouge = ['#d04a33', '#96302a', '#e06a4c']
 const themes = {
-  spring: { sky: '#dfe9d6', stone: ['#dfe3d2', '#8e9c92', '#f1f3e6'], accent: ['#9fc98a', '#5f8f6a', '#c4e3a8'], second: ['#f0b9c2', '#b97f92', '#fbd6dc'] },
   autumn: { sky: '#e9c8a6', stone: ['#d9c2a6', '#8a6f63', '#ead7bd'], accent: ['#c8562f', '#863526', '#de7748'], second: ['#e0a13a', '#a36f24', '#f2c05c'] },
   sky: { sky: '#8fb0e6', stone: ['#eef2f8', '#9fb2d6', '#ffffff'], accent: ['#ffffff', '#c3d2ee', '#ffffff'], second: ['#4767bd', '#2b4186', '#6b8ada'] },
   ground: { sky: '#3b302c', stone: ['#8d7566', '#4a3c38', '#a48a78'], accent: ['#d98a3c', '#8c5426', '#f0a856'], second: ['#5e4a42', '#352a28', '#74605a'] },
@@ -338,6 +338,7 @@ export function buildStage(root, world, map) {
   put(root, new T.BoxGeometry(1.32, 0.022, 0.1), stripe, 0, 0.017, die.front - inset - 0.08)
   if (world === 'winter') return buildWinter(root, map)
   if (world === 'summer') return buildSummer(root, map)
+  if (world === 'spring') return buildStream(root, map)
   root.position.set(...origin)
   const theme = themes[world]
   const air = new T.Color(theme.sky)
@@ -369,17 +370,6 @@ export function buildStage(root, world, map) {
         box(Math.min(x, x + side * 2.6), Math.max(x, x + side * 2.6), 0, 4.6 + i * 1.5, d, d + 0.45)
       }
     box(-7, 7, 0, 9.5, 18, 18.5)
-  }
-  if (world === 'spring') {
-    // An orchard of slender posts under cubes in leaf and in blossom.
-    for (let i = 0; i < 16; i++) {
-      const x = between(1.6, 6.2) * (i % 2 ? 1 : -1),
-        d = between(1.5, 16.5),
-        h = between(1.6, 4.2),
-        w = between(0.8, 1.5)
-      column(x, d, 0.07, h)
-      box(x - w / 2, x + w / 2, h, h + w, d - w / 2, d + w / 2, i % 3 ? accent : second, paint)
-    }
   }
   if (world === 'autumn') {
     // A stair that climbs out of sight, and leaves on their way down.

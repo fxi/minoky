@@ -1,3 +1,5 @@
+import { advanceStream, bearing, initialStream } from '../../src/stream.js'
+
 // All positions are game nodes. Span is the height of the orthographic
 // frame in world units. Shifts are measured from the named centre.
 const scene = (world) => (node, span, view = 0, more) => ({ world, node, span, view, ...more })
@@ -29,7 +31,31 @@ const basin = scene('basin')
 const court = (sun, shutter = 2) => basin('start', null, 0, { mechanism: { sun, shutter }, sit: 1 })
 const noon = { sun: 2, shutter: 2 }
 const panorama = (view, sun = 2) => basin('start', null, view, { mechanism: { sun, shutter: 2 } })
+const stream = scene('spring')
+// Use the same wave fronts as the game, including a partly drained canal.
+function streamAt(sluice, elapsed = 0, seconds = 8) {
+  const m = { ...initialStream(), sluice }
+  for (let i = 0; i < seconds * 60; i++) advanceStream(m, 1/60, bearing)
+  if (elapsed) advanceStream(m, elapsed, bearing + Math.PI/2)
+  return m
+}
+const circuit = streamAt(1)
+const spring = (view, rack = 0) => stream('boards', null, view, { mechanism: { ...(view === 1 ? circuit : { sluice: 1 }), rack } })
 export const shots = {
+  garden:stream('boards',null), loop:spring(1,1), dry:spring(0), behindMill:spring(2,1), upper:spring(3,1),
+  sprinkle:stream('boards',10,1,{centre:'disc',shift:[2.5,7.12,0.95],mechanism:streamAt(1,0,0.87)}),
+  shower:stream('boards',10,1,{centre:'disc',shift:[2.5,7.12,0.95],mechanism:streamAt(1,0,3)}),
+  springRain:stream('boards',null,1,{mechanism:streamAt(1,0,4.5)}),
+  clearing:stream('boards',null,1,{mechanism:streamAt(1,0,7.04)}),
+  draining:stream('boards',null,0,{mechanism:{...streamAt(1,2),rack:1}}),
+  returnLip:stream('boards',6,1,{centre:'disc',shift:[1.35,4.9,0.95],mechanism:circuit}),
+  beforeWheel:stream('boards',null,1,{mechanism:streamAt(0,0,3)}),
+  lipClose:stream('boards',3.8,1,{centre:'disc',shift:[5.41,4.48,0.95],mechanism:circuit}),
+  lipSide:stream('boards',3.8,1,{yaw:1.18,centre:'disc',shift:[5.41,4.48,0.95],mechanism:circuit}),
+  runner:stream('boards',8,1,{centre:'disc',shift:[8.5,1.2,1],mechanism:circuit}),
+  splitJet:stream('boards',10,1,{centre:'disc',shift:[8.5,1.2,1],mechanism:streamAt(0.592,0,3)}),
+  blossom:stream('disc',7.8,1,{shift:[-0.62,1.5,0],sit:1,mechanism:{...circuit,rack:1}}),
+  streamStair:stream('boards',10,1,{centre:['foot','head'],mechanism:{...circuit,rack:0.56}}),
   morning:court(0), early:court(1), noon:court(2), late:court(3), evening:court(4), low:court(2,1),
   paws:basin('lip', 7.2,0,{centre:['lip','crest'],path:['lip','crest'],fraction:0.57,mechanism:noon}),
   air:basin('crest',9.6,0,{centre:['crest','summit'],path:['crest','summit'],fraction:0.52,mechanism:noon}),

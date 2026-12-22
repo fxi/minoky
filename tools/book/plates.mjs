@@ -214,4 +214,21 @@ export const plates = [
     code: ['dome.vaultGeometry', 'dome.fitVault', 'dome.skyDisc', 'dome.createDome'],
     value: '4 BEARINGS     1 MOON     2 PLANETS',
   },
+  {
+    title: 'The Returning Stream', section: 'Cube   /   Spring', hero: 'loop',
+    subtitle: 'Join the end of the aqueduct to its source',
+    pins: [[47.7, 43.2, 'left', 18, 'RETURN'], [70.8, 50.6, 'right', 29, 'BUCKETS']],
+    details: [
+      ['shower', 'First rain   /   Source'],
+      ['lipClose', 'Sluice   /   Spillway'],
+      ['splitJet', 'Wheel   /   Split jet'],
+      ['returnLip', 'Seam   /   One bearing'],
+      ['streamStair', 'Stair   /   Half travel'],
+      ['draining', 'Runoff   /   Broken loop'],
+    ],
+    works: 'Let the first drops hit dry stone. Match the curbs and leaves along one viewing ray. When the water reaches its source, the cloud dissolves and the grip rises.',
+    watch: 'If the shower ends early, extend the sluice to try again. Turn away halfway up. The pawl holds the steps. Reach the disc for the seal and return to the red stripe.',
+    code: ['stream.advanceStream', 'shower.buildShower', 'watercourse.buildWatercourse', 'garden.buildStream'],
+    value: 'DROP   7.50 m     CANAL   3.2 s     16 TREADS',
+  },
 ]
