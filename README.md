@@ -34,7 +34,9 @@ Spring is the first face of The Cube. Open [The Returning Stream](http://localho
 <details>
 <summary>How to close the circuit</summary>
 
-Turn **→** once to align the outlet with the source. A small cloud forms above the trough. The first drops land on dry concrete. Pull the raised grip all the way to direct the water onto the wheel. If the shower has already passed, this pull starts another one. Follow a leaf around the island. When the water returns to the source, the cloud dissolves and the wheel speeds up. Pull the second grip to extend the stairs. Tap the rust disc beneath the tree. The petals fall and the Spring seal latches when Minoky reaches the disc.
+Turn **→** once to align the outlet with the source. A small cloud forms above the trough. The first drops land on dry concrete. Pull the raised grip all the way to direct the water onto the wheel. If the shower has already passed, this pull starts another one. Follow a leaf around the island. When the water returns to the source, the cloud dissolves and the wheel speeds up. Pull the second grip to extend the stairs.
+
+Tap the rust disc beneath the tree. The petals fall as Minoky steps onto it. With the water circulating, tap the lever or pull it up to connect the generator and set the Spring seal. Six LEDs light up in sequence, one for each face. If the lever resists, realign the lips and wait for the water to complete a full lap.
 
 Turn away and watch the channel empty from the top down. The wheel coasts to a stop. A pawl keeps the stairs in place. Tap the red stripe to walk back down and leave through the same opening. To retract the steps, return to the bank and restore the flow and alignment.
 
@@ -65,7 +67,7 @@ Operate any visible handle as soon as Minoky stops walking. A grip that would mo
 - **The Taj Mahal** — Drag the ball on the tall mast to raise or lower the mint lift. Minoky can ride on the upper deck or on the underside of its reflection. Line up the middle stop to board or leave. Drag the lantern to aim the ray.
 - **The Cube** — Tap the three graphite ribs on a grip for a quarter turn, or drag them in either direction. Bring a stage upright in front of the terrace. When the gangway extends, tap the opening to enter. Each lit dot above a grip records a seal. Sky displays all five.
 - **Inside a stage** — Tap the red stripe at the entrance to leave. As Minoky reaches the last slab, the same opening reveals the terrace.
-- **Spring** — Align the two ends of the aqueduct. Use one grip to guide the rainwater onto the wheel and the other to extend the staircase. Reach the rust disc under the tree to set the seal.
+- **Spring** — Align the two ends of the aqueduct. Use one grip to guide the rainwater onto the wheel and the other to extend the staircase. Stand on the rust disc under the tree and raise the lever to power the theatre.
 - **Summer** — Move the round grip beside the entrance or turn halfway around and drag the sun. When two shadows join, tap the wall or the next bank. The striped grip extends one flight of stairs while drawing the other back into a stack.
 - **Winter** — Turn the camera until two rust-red edges meet in a fine white line. Tap beyond the join to cross it. The upper handle unfolds the stairs. The submerged handle turns the wheel. Drag either handle or tap it to move one stop at a time.
 
@@ -94,10 +96,10 @@ Operate any visible handle as soon as Minoky stops walking. A grip that would mo
 7. Drag the lantern to the top of its mast. Its ray glances off the water towards the oculus, but the lift is in the way.
 8. Move the lift to its lowest or highest stop. The ray reaches the oculus and the door opens. Walk through to the foot of the staircase in The Cube.
 
-**The Cube** has five seals and a door in the sixth stage, Sky. You can set the seals in any order.
+**The Cube** has five seals and a door in the sixth stage, Sky. You can set the seals in any order. Before Spring supplies power, a lamp flickers and fades when you set its switch. Leave it on. The dot above the opening still records the seal.
 
 1. Wait for the camera to settle after leaving the Taj. The views into the stages appear on the faces of the cube. Climb two flights of 15 steps to the terrace. The arch at the foot of the stairs leads back to the Taj.
-2. Spring faces the terrace at first. [Close the water circuit](#spring-practice) and climb to the tree. When the petals fall, tap the red stripe to return to the terrace.
+2. Spring faces the terrace at first. [Close the water circuit](#spring-practice) and climb to the tree. Raise the lever on the island. Once the six LEDs light up, tap the red stripe to return to the terrace.
 3. Bring Autumn and Ground to the front in turn. Rotate each stage until the gangway extends. Walk onto each round plate and slide the yellow knob along its slot until the lamp lights.
 4. Enter Summer and Winter in turn. Follow the routes below to set their seals.
 5. Bring Sky upright and enter. Each seal lights one lamp above the far door. With all five lit, walk through the door to complete The Cube and return to the start of The Ascent.
@@ -143,7 +145,7 @@ Ideas for future studies include a gust of snow tracing a newly aligned passage 
 
 [Plate 15](design/15-the-returning-stream.webp) shows the [Spring face](#spring-practice). The aqueduct descends around a planted island. Its outlet sits 7.5 metres below the source. [stream.js](src/stream.js) places the two ends along a single viewing ray and tracks each pulse of water from release to drainage. [shower.js](src/shower.js) shapes the cloud and times each drop, splash and ripple to the first impact in the trough. [watercourse.js](src/watercourse.js) draws the falling sheets, spray and drifting leaves. [garden.js](src/garden.js) uses the same curve for the concrete and the current. For a longer route, explore a planted spiral of ramps around the loop.
 
-One idea for the other faces of The Cube is to let Spring’s wheel power their lamps. Before the wheel runs, a bulb could flicker briefly and fade when Minoky throws its switch. Once the circuit is complete, activated lamps would shine steadily. Keep the switch position readable and let each face record completion independently so players can explore in any order.
+Spring’s wheel drives the generator. The [breaker](src/toggle.js) holds its position through a camera turn, a dry channel and a trip back to the theatre. Raising it powers every switch left on in Summer, Autumn, Winter and Ground. Lowering it disconnects their lamps and clears only the Spring seal. The [theatre indicators and Sky door](src/cube.js) track the five seals independently of lamp brightness.
 
 ### Baseline for future levels
 

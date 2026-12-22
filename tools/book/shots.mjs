@@ -15,7 +15,7 @@ const rim = (fraction, reverse = false) => winter('rim', 4.8, 1, {
 const ice = (fraction, view) => winter('shaft', 5.5, view, { centre: ['shaft', 'ice', view === 0 ? 0.5 : 0.85], shift: [0, 0, 0], path: ['shaft', 'ice'], fraction })
 const tower = (view) => cube('summit', 20.2, view, { face: 'winter', centre: 'stage0', shift: [0, 2.8, -2] })
 const palace = (view) => winter('court', null, view, { mechanism: dock })
-const switchWall = (seal_winter) => winter('centre', 5.1, 0, { sit: 1, shift: [0, 1, -0.25], mechanism: { ...dock, seal_winter } })
+const switchWall = (seal_winter) => winter('centre', 5.1, 0, { sit: 1, shift: [0, 1, -0.25], mechanism: { ...dock, seal_spring: 1, seal_winter } })
 const lift = (span) => taj('mirrorLiftE', 11.8, 1, { centre: ['mirrorLiftE', 'liftE'], mechanism: { span } })
 
 const bath = scene('summer')
@@ -55,7 +55,8 @@ export const shots = {
   runner:stream('boards',8,1,{centre:'disc',shift:[8.5,1.2,1],mechanism:circuit}),
   splitJet:stream('boards',10,1,{centre:'disc',shift:[8.5,1.2,1],mechanism:streamAt(0.592,0,3)}),
   blossom:stream('disc',7.8,1,{shift:[-0.62,1.5,0],sit:1,mechanism:{...circuit,rack:1}}),
-  streamStair:stream('boards',10,1,{centre:['foot','head'],mechanism:{...circuit,rack:0.56}}),
+  generator:stream('disc',5.4,1,{shift:[0.45,1.05,-0.8],sit:1,mechanism:{...circuit,rack:1,seal_spring:1}}),
+  streamStair:stream('boards',12,1,{centre:['foot','head'],shift:[0,0.02,0],mechanism:{...circuit,rack:0.56}}),
   morning:court(0), early:court(1), noon:court(2), late:court(3), evening:court(4), low:court(2,1),
   paws:basin('lip', 7.2,0,{centre:['lip','crest'],path:['lip','crest'],fraction:0.57,mechanism:noon}),
   air:basin('crest',9.6,0,{centre:['crest','summit'],path:['crest','summit'],fraction:0.52,mechanism:noon}),
