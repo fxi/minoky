@@ -236,7 +236,7 @@ export function buildSummer(root, map) {
   panel.rotation.y = Math.PI / 2
   panel.position.set(sealWall[0], sealWall[1], -sealWall[2])
   hall.add(panel)
-  const lamp = buildToggle(panel, [0, 0, 0], toggle)
+  const lamp = buildToggle(panel, [0, 0, 0], toggle, 'summer')
   const eye = new T.Vector3()
   return {
     backdrop: light.backdrop,
@@ -246,7 +246,7 @@ export function buildSummer(root, map) {
       for (const update of sliders) update(state)
       light.update(m, time, cat, state.world === 'summer' ? parts : null)
       disc.position.y = y + sealPlate.height(state.locks[summerSeal]?.depth ?? 1)
-      lamp(m[summerSeal], -camera.getWorldDirection(eye).x)
+      lamp(state, -camera.getWorldDirection(eye).x)
     },
   }
 }

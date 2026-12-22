@@ -80,8 +80,6 @@ export function pickPath(state, points, project, p, px) {
     const area = Math.abs(u.cross(v))
     return area && Math.hypot(rel.cross(u), rel.cross(v)) <= area
   }
-  const plate = worlds[state.world].plate
-  if (plate && onDisc(plate.station, plate)) return plate.station
   for (const control of worlds[state.world].controls) {
     if (!control.station) continue
     if (control.plate && onDisc(control.station, control.plate)) return control.station

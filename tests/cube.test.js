@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Group, OrthographicCamera, PerspectiveCamera, Scene, Vector2, Vector3 } from 'three'
 import { angleFor, findPath, places, radius, rise, sightline, steps, treadDepth } from '../src/level.js'
 import { location, pickPath } from '../src/navigation.js'
-import { cubePoints, cubeEdges, initialCube, stages, facing, open, turned, apply, gate, start, axes, grips, seal, sealed, unlocked, die } from '../src/cube.js'
+import { cubePoints, cubeEdges, initialCube, stages, facing, open, turned, apply, gate, start, axes, grips, seal, sealed, unlocked, die, lampLevel } from '../src/cube.js'
 import { cubeControls, cubePick } from '../src/gyro.js'
 import { createMotion } from '../src/motion.js'
 import { createPortal } from '../src/portal.js'
@@ -63,8 +63,11 @@ function setup() {
     for (let i = 0; i < 420; i++) tick()
     assert.ok(state.mechanism.powered)
     swing('rack', 1)
+    assert.equal(motion.engage(seal('spring')), false)
     assert.equal(state.mechanism[seal('spring')], 0)
     walk('disc')
+    assert.equal(state.mechanism[seal('spring')], 0)
+    swing(seal('spring'), 1)
   }
   return { motion, state, pos, tick, walk, swing, crossSpring }
 }
@@ -234,7 +237,6 @@ test('step on to the stage in front, come back, and be refused a stage on its si
   walk('stage0')
   crossSpring()
   assert.equal(state.mechanism[seal('spring')], 1)
-  assert.equal(motion.engage(seal('spring')), false)
   assert.equal(motion.engage(seal('winter')), false)
   walk('sill')
   assert.equal(state.world, 'cube')
@@ -263,6 +265,43 @@ test('step on to the stage in front, come back, and be refused a stage on its si
   assert.equal(state.mechanism.runs.length, 0)
   walk('disc')
   assert.equal(state.mechanism[seal('spring')], 1)
+  assert.equal(lampLevel(state, 'spring', 5), 1)
+  assert.ok(motion.engage(seal('spring')))
+  motion.drag(-1)
+  tick()
+  assert.equal(state.locks[seal('spring')].locked, false)
+  assert.equal(lampLevel(state, 'spring', 5), 1)
+  motion.release(true)
+  swing(seal('spring'), -1)
+  assert.equal(lampLevel(state, 'spring'), 0)
+  assert.equal(motion.engage(seal('spring')), false)
+  walk('sill')
+})
+
+test('the other seals hold through a brownout and light on reconnection in any order', () => {
+  const mechanism = initialCube()
+  const state = { mechanism }
+  for (const world of sealed.filter((id) => id !== 'spring')) {
+    mechanism[seal(world)] = 1
+    state.contact = { world, age: 0 }
+    assert.equal(lampLevel(state, world), 1)
+    state.contact.age = 0.27
+    assert.equal(lampLevel(state, world), 0)
+    state.contact.age = 0.4
+    assert.ok(lampLevel(state, world) > 0 && lampLevel(state, world) < 1)
+    state.contact.age = 1
+    assert.equal(lampLevel(state, world), 0)
+  }
+  assert.equal(unlocked(mechanism), false)
+  mechanism[seal('spring')] = 1
+  assert.ok(unlocked(mechanism))
+  for (const world of sealed) assert.equal(lampLevel(state, world), 1)
+  mechanism[seal('spring')] = 0
+  for (const world of sealed) assert.equal(lampLevel(state, world), 0)
+  mechanism[seal('spring')] = 1
+  mechanism[seal('winter')] = 0
+  assert.equal(lampLevel(state, 'winter'), 0)
+  assert.equal(unlocked(mechanism), false)
 })
 
 test('five seals open the door at the far end of the sky', () => {

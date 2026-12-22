@@ -1,4 +1,5 @@
-import { streamLock } from './stream.js'
+import { springSeal, streamLock } from './stream.js'
+import { connected } from './cube.js'
 import { basinLock } from './basin.js'
 import { canTurnCrank } from './cloister.js'
 import { liftFace } from './taj.js'
@@ -6,7 +7,7 @@ import { liftFace } from './taj.js'
 // The departure node remains set until the end of a walk. A
 // pressure plate must spring back as soon as Minoky steps off it.
 export const onSealPlate = ({ rest, node, world, walking }) =>
-  !rest && node === 'centre' && !((world === 'winter' || world === 'summer') && walking)
+  !rest && node === (world === 'spring' ? 'disc' : 'centre') && !walking
 
 // Where a fingertip covers both the grip and a landing, the closer centre wins.
 export const gripRadius = (control, px, nearestLanding = Infinity) =>
@@ -16,9 +17,13 @@ export const gripRadius = (control, px, nearestLanding = Infinity) =>
 // handle. The moving path can be occupied at a named end or between nodes.
 export function controlMode(state, kind) {
   const { node, rest } = state
+  if (kind.startsWith('seal_')) {
+    if (!onSealPlate(state)) return 'locked'
+    if (kind === springSeal && !state.mechanism.powered && !connected(state.mechanism)) return 'locked'
+    return 'free'
+  }
   if (state.world === 'spring') return streamLock(state, kind) ? 'locked' : 'free'
   if (state.world === 'basin') return basinLock(state, kind) ? 'locked' : 'free'
-  if (kind.startsWith('seal_')) return onSealPlate(state) ? 'free' : 'locked'
   if (kind === 'span') return liftFace(state) ? 'carrier' : 'free'
   if (kind === 'slider' && rest?.folding) return 'locked'
   if (kind === 'crank' && !canTurnCrank(rest)) return 'locked'

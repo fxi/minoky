@@ -2,11 +2,13 @@ import * as T from 'three/webgpu'
 import { caster, drum, ring, slab, plate, panel, opening } from './concrete.js'
 import { boardMarks, seeded } from './formwork.js'
 import { rail, slidingFlight } from './solarium.js'
-import { origin, seal, sealPlate } from './cube.js'
+import { origin, sealPlate } from './cube.js'
+import { buildBreaker } from './toggle.js'
 import { slideGeometry } from './slides.js'
 import { streamDome } from './dome.js'
 import { summerLight } from './tide.js'
 import {
+  breaker,
   crestTime,
   flight,
   lipX,
@@ -22,6 +24,7 @@ import {
   streamOffset,
   streamPlan,
   streamPoints,
+  switchBase,
   tread,
 } from './stream.js'
 import { buildShower } from './shower.js'
@@ -105,6 +108,8 @@ function foundations(root, map, curve) {
   body.place(drum(1.94, 7), -3.6, 4.79, 0.84, wall)
   cap.place(slab(4.56, 4.36, 0.36, 0.54), -3.58, 5.15, 0.82, chalk)
   cap.place(drum(0.83, 0.11), -4.78, 5.24, -0.07, moss)
+  const [bx, by, bz] = switchBase
+  body.block(bx, by + 1.32, bz - 0.19, 2.44, 2.64, 0.38, wall)
   // A pierced upright carries the sliding spillway. Leave the two lips
   // cantilevered so no supporting column gives away the join.
   body.place(plate(panel(2.47, 10.82, [opening(0, 0.5, 1.24, 7.58, 0.62)]), 1.18), 0.32, 3.54, source[2], wall)
@@ -216,13 +221,13 @@ function orchard(root, curve) {
     }
   }
   const foot = new T.Vector3(-4.78, 5.26, -0.07),
-    fork = new T.Vector3(-5.04, 6.77, 0.1)
+    fork = new T.Vector3(-5.24, 7.47, 0.1)
   twig(foot, fork, 0.145)
   for (const p of [
-    [-6.26, 7.75, 0.3],
-    [-4.94, 8.43, 0],
-    [-4.24, 7.86, -0.62],
-    [-5.27, 7.92, 1.07],
+    [-6.46, 8.45, 0.3],
+    [-5.14, 9.13, 0],
+    [-4.44, 8.56, -0.62],
+    [-5.47, 8.62, 1.07],
   ]) {
     spray(fork, new T.Vector3(...p), 0.087, 3)
   }
@@ -264,8 +269,8 @@ function orchard(root, curve) {
 function blossom(root) {
   const random = seeded(458)
   const seeds = Array.from({ length: 54 }, () => [
-    random(-5.8, -3.8),
-    random(7.9, 9.4),
+    random(-6, -4),
+    random(8.6, 10.1),
     random(-0.74, 1.1),
     random(0, 1.15),
     random(0, Math.PI * 2),
@@ -347,6 +352,7 @@ export function buildStream(stage, map) {
   const water = buildWatercourse(moving, curve)
   const shower = buildShower(moving)
   const runner = wheel(moving)
+  const breakerPanel = buildBreaker(moving, switchBase, breaker)
   const light = summerLight(root, solids, {
     stage: streamDome,
     shadowKeys: ['sluice', 'rack'],
@@ -360,7 +366,6 @@ export function buildStream(stage, map) {
   fittings.finish()
   const petals = blossom(root)
   const disc = caster(root, null).place(drum(sealPlate.radius, 0.07), ...streamPlan.disc, rust, true)
-  const springSeal = seal('spring')
   return {
     backdrop: light.backdrop,
     update(state, cat, camera, time, _, parts) {
@@ -375,8 +380,9 @@ export function buildStream(stage, map) {
       runner.rotation.z = -m.wheel
       water(m)
       shower(m)
+      breakerPanel(state)
       const distance = active ? cat.position.z - streamPoints.disc[2] : sealPlate.radius
-      const lift = m[springSeal] ? 0 : T.MathUtils.smoothstep(distance, 0, sealPlate.radius)
+      const lift = T.MathUtils.smoothstep(distance, 0, sealPlate.radius)
       disc.position.y = streamPlan.disc[1] + sealPlate.height(lift)
       petals(time, state)
       light.update(m, time, cat, active ? parts : null)

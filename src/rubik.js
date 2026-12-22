@@ -9,7 +9,7 @@ import { radius, rise, steps, treadDepth, turn } from './level.js'
 import { caster, hood, drum, opening, panel, plate, section, ring } from './concrete.js'
 import { halo, gripFeedback } from './materials.js'
 import { buildWinter } from './frost.js'
-import { origin, local, die, lipAt, apron, stages, open, depth, axes, seal, sealed, sealKnob, unlocked } from './cube.js'
+import { origin, local, die, lipAt, apron, stages, open, depth, axes, seal, sealed, sealKnob, unlocked, lampLevel } from './cube.js'
 
 // Lit, shaded and upper faces of the theatre stone.
 const beton = ['#a79f95', '#4e4949', '#c9c4bd']
@@ -409,12 +409,10 @@ export function buildStage(root, world, map) {
       box(x - r - 0.3, x + r + 0.3, 0, 0.3, d - r - 0.3, d + r + 0.3)
     }
     for (let i = 0; i < 5; i++) box(-7, -7 + 1.2 * (5 - i), 0.6 * i, 0.6 * (i + 1), 0, 18, second)
-    paint.place(new T.SphereGeometry(0.34, 20, 14), 0, 3.4, z0 - depth.centre - 2.2, accent)
     box(-0.03, 0.03, 3.7, 6.2, depth.centre + 2.17, depth.centre + 2.23, second, paint)
   }
   // The seal: a round plate to stand on and a console with a slot.
   const local = (p) => p.map((v, i) => v - origin[i])
-  let knob
   if (world !== 'sky') {
     const d = depth.seal - inset
     paint.place(new T.CylinderGeometry(0.62, 0.62, 0.03, 40), 0, 0.02, z0 - depth.centre + inset, theme.second)
@@ -423,22 +421,33 @@ export function buildStage(root, world, map) {
   }
   stone.finish()
   paint.finish()
-  if (world === 'ground') halo(root, [0, 3.4, z0 - depth.centre - 2.2], 5, 0xffb060, 0.5)
   if (world !== 'sky') {
-    knob = new T.Mesh(new T.SphereGeometry(0.17, 24, 16), new T.MeshBasicMaterial({ color: 0xf0bb2e }))
+    const knob = new T.Mesh(new T.SphereGeometry(0.17, 24, 16), new T.MeshBasicMaterial({ color: 0xf0bb2e }))
     root.add(knob)
     const depress = gripFeedback(knob)
-    const lamp = new T.Mesh(new T.BoxGeometry(0.16, 0.05, 0.16), new T.MeshBasicMaterial({ color: 0x3d4155 }))
-    lamp.position.set(...local(sealKnob(1)))
-    lamp.position.y -= 0.1
-    lamp.position.x += 0.28
-    root.add(lamp)
+    const off = new T.Color(0x3d4155), on = new T.Color(0xffefd0)
+    const glass = new T.MeshBasicMaterial({ color: off })
+    const [, , z] = local(sealKnob(1))
+    const lamp = put(root, new T.SphereGeometry(0.1, 16, 10), glass, 0.69, 0.68, z - 0.1)
+    // Lift the sprite above the console so the edge never cuts into the glow.
+    const glow = halo(root, lamp.position.toArray(), 1.08, 0xffebbc, 0)
+    glow.position.y += 0.16
+    glow.material.depthTest = true
+    let pendant
+    if (world === 'ground') {
+      const bulb = put(root, new T.SphereGeometry(0.34, 20, 14), glass, 0, 3.4, z0 - depth.centre - 2.2)
+      pendant = halo(root, bulb.position.toArray(), 5, 0xffb060, 0)
+      pendant.material.depthTest = true
+    }
     return {
-      update({ mechanism, locks }) {
-        const value = mechanism[seal(world)]
+      update(state) {
+        const value = state.mechanism[seal(world)]
         knob.position.set(...local(sealKnob(value)))
-        knob.position.y -= 0.075 * depress(locks?.[seal(world)])
-        lamp.material.color.setHex(value === 1 ? 0xffe2a6 : 0x3d4155)
+        knob.position.y -= 0.075 * depress(state.locks?.[seal(world)])
+        const light = lampLevel(state, world)
+        glass.color.copy(off).lerp(on, light)
+        glow.material.opacity = 0.9 * light
+        if (pendant) pendant.material.opacity = 0.65 * light
       },
     }
   }

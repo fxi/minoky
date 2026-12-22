@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector2, Vector3 } from 'three'
 import { controlMode, gripRadius } from '../src/controls.js'
-import { die, initialCube, seal } from '../src/cube.js'
+import { die, initialCube, lampLevel, seal, stages } from '../src/cube.js'
 import { domeView, streamDome } from '../src/dome.js'
 import { angleFor } from '../src/level.js'
 import { createMotion } from '../src/motion.js'
@@ -300,7 +300,7 @@ test('the whole painted stripe returns to the Cube in all four views', () => {
   }
 })
 
-test('a cancelled pull restores the previous detent and the disc latches the Spring seal', () => {
+test('the breaker needs a rider and live wheel to close, then holds on a dry return', () => {
   const noop = () => {}
   const cat = { scene: { position: new Vector3() }, look: noop, refuse: noop, update: noop }
   const motion = createMotion(cat, {}, { note: noop, chord: noop }, 'spring')
@@ -327,9 +327,31 @@ test('a cancelled pull restores the previous detent and the disc latches the Spr
   tick(500, yaw(2))
   assert.equal(state.node, 'disc')
   assert.equal(motion.engage('rack'), false)
+  const key = seal('spring')
+  assert.equal(motion.engage(key), false)
+  tick(420)
+  assert.ok(state.mechanism.powered)
+  assert.ok(motion.engage(key))
+  motion.drag(1)
+  assert.equal(lampLevel(state, 'spring', 0), 0)
+  motion.release(true)
+  assert.equal(state.mechanism[key], 0)
+  assert.equal(state.contact, null)
+  assert.ok(motion.engage(key))
+  motion.release(false, true)
+  tick(10)
+  assert.equal(state.mechanism[key], 1)
+  for (let i = 0; i < stages.length; i++) {
+    tick(i === 0 ? 8 : 9)
+    assert.equal(lampLevel(state, 'spring', i), 1)
+    if (i + 1 < stages.length) assert.ok(lampLevel(state, 'spring', i + 1) < 1)
+  }
   assert.ok(motion.tap('boards'))
   tick(500, yaw(2))
   assert.equal(state.node, 'boards')
+  assert.equal(state.mechanism.powered, false)
+  assert.equal(motion.engage(key), false)
+  assert.equal(lampLevel(state, 'spring', 5), 1)
   assert.equal(state.mechanism[seal('spring')], 1)
   assert.equal(state.completed, false)
   assert.deepEqual(state.mechanism.die, initialCube().die)

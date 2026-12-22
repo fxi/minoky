@@ -537,11 +537,18 @@ async function play() {
     await wait('centre')
     await shot('cube-sky-shut')
     await leave()
-    for (const world of C.sealed) {
+    // Solve one face before the generator, then revisit its lit switch.
+    const first = 'autumn'
+    for (const world of [first, ...C.sealed.filter((name) => name !== first)]) {
       await bring(world)
       await enter(world)
       if (world === 'spring') {
         await visitSpring()
+        await bring(first)
+        await enter(first)
+        assert.equal(C.lampLevel(await status(), first), 1)
+        await shot('cube-autumn-powered')
+        await leave()
         continue
       }
       if (world === 'summer') {
@@ -563,6 +570,12 @@ async function play() {
       await click('centre')
       await wait('centre')
       await slide(C.seal(world), 1)
+      if (world === first) {
+        await page.waitForFunction(() => !window.minoky().contact)
+        const state = await status()
+        assert.equal(state.mechanism[C.seal(first)], 1)
+        assert.equal(C.lampLevel(state, first), 0)
+      }
       await shot('cube-' + world)
       await leave()
     }
@@ -638,14 +651,33 @@ async function play() {
     })
     await shot('spring-drained')
     assert.equal((await status()).mechanism.powered, false)
+    const breaker = C.seal('spring')
+    assert.equal((await status()).handles[breaker], undefined)
     await go('disc')
-    assert.equal((await status()).mechanism[C.seal('spring')], 1)
+    assert.equal((await status()).mechanism[breaker], 0)
+    assert.equal((await status()).handles[breaker].mode, 'locked')
     await shot('spring-disc')
     await turn(3)
     await shot('spring-west')
     await turn(0)
     await shot('spring-disc-dry')
     assert.equal((await status()).mechanism.speed, 0)
+    await tapGrip(breaker)
+    assert.equal((await status()).mechanism[breaker], 0)
+    await turn(1)
+    await page.waitForFunction(() => window.minoky().mechanism.powered)
+    assert.equal((await status()).handles[breaker].mode, 'free')
+    await shot('spring-ready')
+    await tapGrip(breaker)
+    assert.equal((await status()).mechanism[breaker], 1)
+    await page.waitForFunction(() => !window.minoky().contact)
+    assert.equal(C.lampLevel(await status(), 'spring', C.stages.length - 1), 1)
+    await shot('spring-connected')
+    await turn(2)
+    assert.equal((await status()).mechanism[breaker], 1)
+    assert.equal((await status()).mechanism.powered, false)
+    await turn(3)
+    await turn(0)
     if (!spring) return
     await go('boards')
     await tapGrip('sluice')

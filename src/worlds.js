@@ -1,4 +1,5 @@
-import { streamCamera, streamControls, streamEdges, streamPoints } from './stream.js'
+import { breaker, breakerValue, springSeal, streamCamera, streamControls, streamEdges, streamPoints } from './stream.js'
+import { onSealPlate } from './controls.js'
 import { basinControls, basinEdges, basinPoints, pickShadow } from './basin.js'
 import { summerPoints, summerControls, summerEdges, summerPoint, solariumSea, pickSummerShadow } from './summer.js'
 import { makeFrameTrack } from './tread.js'
@@ -151,9 +152,12 @@ worlds.spring = {
   camera: streamCamera,
   track: makeFrameTrack,
   spans: streamEdges, arches: { sill: die.opening * 0.8 },
-  plate: { station: 'disc', ...sealPlate },
   frame: Object.values(streamPoints),
-  controls: streamControls,
+  controls: [...streamControls, {
+    kind: springSeal, station: 'disc', plate: sealPlate, shown: onSealPlate,
+    range: 1, reach: [18, 0.54], tapStep: true,
+    at: (v) => breaker.at(v), value: breakerValue,
+  }],
 }
 // Optional study, separate from the six faces and saved game.
 worlds.basin = {

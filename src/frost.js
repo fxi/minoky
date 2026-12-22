@@ -258,7 +258,7 @@ export function buildWinter(root, map) {
   box(sx, sy + 1.29, sd + 0.115, 2.14, 2.58, 0.23)
   box(sx, sy + 2.602, sd + 0.115, 2.15, 0.046, 0.24, snow, decks)
   edgeSnow(sx - 1.07, sd, 2.14, 0, sy + 2.625)
-  const toggle = buildToggle(palace, [sx, sy, front - sd], lever)
+  const toggle = buildToggle(palace, [sx, sy, front - sd], lever, 'winter')
   const [cx, cy, cd] = plan.centre
   const { radius: plateRadius } = sealPlate
   place(ring(plateRadius + 0.045, plateRadius - 0.01, 0.018), cx, cy + 0.012, cd, black, decks)
@@ -473,7 +473,7 @@ export function buildWinter(root, map) {
         tongue.position.addScaledVector(eye, joinDepth(abyss, eye, mechanism))
         tip.position.addScaledVector(eye, joinDepth(bearing, eye, mechanism))
       }
-      toggle(mechanism[sealKey], eye.z)
+      toggle(state, eye.z)
       // The same latch drives the audible click and the five-centimetre stroke.
       const latch = active && state.locks[sealKey]
       button.position.y = cy + sealPlate.height(latch ? latch.depth : 1)

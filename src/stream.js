@@ -1,5 +1,5 @@
 import { angleFor, clamp, smooth } from './level.js'
-import { cubePoint, depth, die } from './cube.js'
+import { cubePoint, depth, die, seal, sealLever } from './cube.js'
 import { rackReach } from './slides.js'
 
 // Spring. Work in metres, with the pool at y = 0. Both lips run
@@ -52,6 +52,11 @@ const [x, y, z] = streamPlan.sill
 export const streamOffset = cubePoint([-x, die.sill - y, die.front - z])
 const place = (p) => p.map((v, i) => v + streamOffset[i])
 export const streamPoints = Object.fromEntries(Object.entries(streamPlan).map(([k, p]) => [k, place(p)]))
+export const springSeal = seal('spring')
+export const switchBase = [-2.66, streamPlan.disc[1], -0.48]
+export const breaker = sealLever(place(switchBase), [0, 1])
+// The arm follows the finger. The circuit changes only at the detent.
+export const breakerValue = (state) => state.breaker ?? state.mechanism[springSeal]
 export const flight = { a: streamPoints.foot, b: streamPoints.head, count: 16 }
 export const tread = 0.4,
   rise = 0.2

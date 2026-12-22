@@ -1,4 +1,4 @@
-import { advanceStream, initialStream, flight, streamControls } from './stream.js'
+import { advanceStream, breakerValue, initialStream, flight, springSeal, streamControls } from './stream.js'
 import { basinControls, bridgeJoined } from './basin.js'
 import { initialSummer, summerControls, crossings, aligned } from './summer.js'
 import { clamp, smooth, steps, turn, viewFor } from './level.js'
@@ -30,6 +30,8 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     mechanism,
     rest: null,
     locks: {},
+    contact: null,
+    breaker: null,
     node: worlds[level].start,
     get walking() {
       return !!track
@@ -184,17 +186,16 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       latch: () => sound.chord(open(mechanism) < 0 ? notes : notes.map((n) => n * 1.5)),
     }
   })
-  // Spring latches under the paws. All other seals have a manual switch.
   // The fifth one rings the whole chord, in any order.
   function ringSeal(world, end) {
-    if (end && unlocked(mechanism)) sound.chord([261.63, 329.63, 392, 523.25, 659.25])
-    else if (world === 'spring') sound.chord([196, 294, 392, 493.88, 587.33])
+    state.contact = end ? { world, age: 0 } : null
+    if (end && unlocked(mechanism)) sound.chord([261.63, 329.63, 392, 523.25, 659.25, 783.99])
+    else if (world === 'spring' && end) sound.chord([196, 294, 392, 493.88, 587.33, 784])
     else sound.note(end ? 261.63 * [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3][sealed.indexOf(world)] : 196, 0.6)
   }
   sealed.forEach((world) => {
-    if (world === 'spring') return
     const key = seal(world)
-    const toggle = world === 'winter' || world === 'summer'
+    const toggle = world === 'spring' || world === 'winter' || world === 'summer'
     drives[key] = {
       world,
       get: () => mechanism[key],
@@ -205,6 +206,16 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       tick: () => sound.stoneClick?.(),
       latch: (end) => ringSeal(world, end),
     }
+  })
+  // Reaching the stop during a drag must not power the other faces or
+  // lock this lever mid-stroke when opening a dry circuit.
+  Object.assign(drives[springSeal], {
+    get: () => breakerValue(state),
+    set: (value) => (state.breaker = clamp(value)),
+    settle(end) {
+      mechanism[springSeal] = end
+      state.breaker = null
+    },
   })
   // A drag is always measured from the original position. Reversing the
   // hand retraces the exact same steps, wheel rotation and stone gears.
@@ -349,13 +360,13 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       state.rest = goal
     }
     if (basin && state.node === 'disc') sound.chord([196, 294, 392, 493.88, 587.33])
-    if (state.world === 'spring' && state.node === 'disc' && !mechanism[seal('spring')]) {
-      mechanism[seal('spring')] = 1
-      ringSeal('spring', 1)
-    }
     checkGoal()
   }
   function update(dt, time, angle) {
+    if (state.contact) {
+      state.contact.age += dt
+      if (state.contact.age >= 1) state.contact = null
+    }
     if (state.cubeReveal < 1) state.cubeReveal = clamp(state.cubeReveal + dt / 0.6)
     if (animation) {
       const a = animation

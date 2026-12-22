@@ -79,6 +79,23 @@ export function open(mechanism) {
 export const sealed = stages.map((stage) => stage.world).filter((world) => world !== 'sky')
 export const seal = (world) => 'seal_' + world
 export const unlocked = (mechanism) => sealed.every((world) => mechanism[seal(world)] === 1)
+// The breaker holds even as the aqueduct drains on the way out. Only
+// the switch lamps depend on it. The door and its pips read the seals.
+export const connected = (mechanism) => mechanism[seal('spring')] === 1
+export function lampLevel({ mechanism, contact }, world, index = 0) {
+  const age = contact?.world === world ? contact.age : Infinity
+  if (world === 'spring') {
+    // One pilot per face, in the same order as the theatre.
+    return connected(mechanism) ? smooth(clamp((age - 0.14 * index) / 0.12)) : 0
+  }
+  const value = mechanism[seal(world)]
+  if (connected(mechanism)) return smooth(clamp((value - 0.46) / 0.16))
+  // A brief first flash, a dip, then a weaker afterglow. Only a new
+  // contact can start the pulse, never a cancelled drag or a revisit.
+  if (value !== 1 || age >= 0.92) return 0
+  const ramp = (start, duration) => smooth(clamp((age - start) / duration))
+  return (1 - ramp(0.12, 0.15)) + 0.58 * ramp(0.27, 0.12) * (1 - ramp(0.4, 0.52))
+}
 export const initialCube = () => ({
   die: identity,
   spin: 0,
