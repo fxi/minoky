@@ -1,3 +1,4 @@
+import { ground } from './descent.js'
 import { breaker, breakerValue, springSeal, streamCamera, streamControls, streamEdges, streamPoints } from './stream.js'
 import { onSealPlate } from './controls.js'
 import { autumnSeal, fallCamera, fallEdges, lever, moonCamera, moonDoor, moonFrame, points as oak, ringControl, room, roomEdges } from './fall.js'
@@ -7,8 +8,8 @@ import { makeFrameTrack } from './tread.js'
 import { places, gripPosition, ascentEdges } from './level.js'
 import { cloisterPoints, cloisterEdges, sliderPosition } from './cloister.js'
 import { tajPoints, tajEdges, spanKnob, lampKnob, lightPath } from './taj.js'
-import { cubePoints, cubePoint, cubeEdges, start, gate, die, sealPlate, stages, stagePoints, stageEdges, open, unlocked } from './cube.js'
-import { cubeControls, cubePick, sealControl, sealWorlds } from './gyro.js'
+import { cubePoints, cubePoint, cubeEdges, start, gate, die, sealPlate, stages, stagePoints, skyEdges, open, unlocked } from './cube.js'
+import { cubeControls, cubePick } from './gyro.js'
 import { winterPoints, winterEdges, winterCamera, winterControls, iceRail, stagePoint } from './winter.js'
 
 const lift = ([x, y, z], dx, dy) => [x + dx, y + dy, z]
@@ -131,21 +132,19 @@ worlds.cube = {
   controls: cubeControls,
 }
 // Each stage is a world of its own behind the same doorway.
-for (const { world } of stages) {
-  const points = stagePoints(world)
-  worlds[world] = {
-    points,
-    start: 'boards',
-    level: 'cube',
-    spans: (state) => stageEdges(world, state.mechanism),
-    arches: { sill: die.opening * 0.8, ...(world === 'sky' ? { exit: 2.3 } : {}) },
-    frame: [-7, 7].flatMap((x) => [
-      lift(points.sill, x, 0),
-      cubePoint([x, die.sill, die.front - 18]),
-      cubePoint([x, die.sill + 9, die.front - 18]),
-    ]),
-    controls: sealWorlds.includes(world) ? [sealControl(world)] : [],
-  }
+worlds.ground = ground
+worlds.sky = {
+  points: stagePoints('sky'),
+  start: 'boards',
+  level: 'cube',
+  spans: (state) => skyEdges(state.mechanism),
+  arches: { sill: die.opening * 0.8, exit: 2.3 },
+  frame: [-7, 7].flatMap((x) => [
+    lift(cubePoints.stage0, x, 0),
+    cubePoint([x, die.sill, die.front - 18]),
+    cubePoint([x, die.sill + 9, die.front - 18]),
+  ]),
+  controls: [],
 }
 worlds.spring = {
   points: streamPoints, start: 'boards',
@@ -160,7 +159,7 @@ worlds.spring = {
     at: (v) => breaker.at(v), value: breakerValue,
   }],
 }
-// Practice only. The meadow and the chamber share the same circuit.
+// The meadow and the chamber share the same circuit.
 worlds.autumn = {
   points: oak, start: 'boards', level: 'cube', camera: fallCamera, track: makeFrameTrack,
   spans: fallEdges, arches: { sill: die.opening * 0.8 }, frame: Object.values(oak), controls: [ringControl],

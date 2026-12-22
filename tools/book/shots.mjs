@@ -108,7 +108,7 @@ export const shots = {
   light: taj('porch', 9, 0, { centre: 'tomb', shift: [0, 1.1, 0], mechanism: lit }),
   theatre: tower(0),
   ...Object.fromEntries(['winter','summer','spring','autumn','sky','ground'].map(face => [
-    face, cube('summit', 2.65, 0, { centre: 'stage0', shift: [2.03, 5.1, 0], yaw: 0.23, face }),
+    face, cube('summit', 2.65, 0, { centre: 'stage0', shift: [2.03, face === 'ground' ? 4.91 : 5.1, 0], yaw: 0.23, face }),
   ])),
   winterCity: palace(0), iceSky: palace(1), reverse: palace(2),
   oculus: winter('wheel', 11, 0, { centre: ['wheel','rim'], mechanism: dock }),

@@ -314,7 +314,7 @@ export function articulate(scene, mood = createMood()) {
       lerp(
         0.065 +
           0.21 * curious +
-          pitch * 0.36 +
+          pitch * 0.36 + (pose.chin ?? 0) +
           0.17 * Math.abs(focus) +
           0.047 * Math.sin(time * 1.6) +
           0.124 * s -

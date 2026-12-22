@@ -29,6 +29,7 @@ canvas {
   touch-action: none;
   cursor: grab;
 }
+#world[data-stage='ground'] :is(#mist, #motes) { display: none }
 #game:active {
   cursor: grabbing;
 }

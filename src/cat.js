@@ -3,9 +3,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { articulate } from './body.js'
 import { dress } from './coat.js'
 
-export async function createCat(mood) {
+export async function createCat(mood, dark) {
   const { scene } = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'minoky.glb')
-  dress(scene)
+  dress(scene, dark)
   const body = articulate(scene, mood)
   const whiskers = scene.getObjectByName('Whiskers')
   const parts = []

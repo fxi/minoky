@@ -1,5 +1,6 @@
 import { followThrough } from './portal.js'
 import * as T from 'three/webgpu'
+import { uniform } from 'three/tsl'
 import { createMenu, createTitle } from './menu.js'
 import { createStage } from './stage.js'
 import { createCat } from './cat.js'
@@ -42,7 +43,8 @@ async function play() {
   const basin = params.has('basin')
   const oakFocus = new T.Vector3(...oakOrigin)
   const fall = params.has('fall')
-  const [stage, cat] = await Promise.all([createStage({ basin }), createCat(), renderer.init()])
+  const dark = uniform(0)
+  const [stage, cat] = await Promise.all([createStage({ basin }), createCat(undefined, dark), renderer.init()])
   renderer.setClearColor(0, 0)
   const dolly = new T.PerspectiveCamera()
   const overview = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 110)
@@ -97,7 +99,9 @@ async function play() {
   function frame(yaw) {
     const rear = smooth(Math.max(0, Math.cos(angle - angleFor(2))))
     const lens = worlds[state.world].camera ?? { elevation, rearTilt }
-    const basePitch = lens.elevation + lens.rearTilt * rear
+    const night = worlds[state.world].darkness?.(state, cat.scene.position) ?? 0
+    dark.value = night
+    const basePitch = lens.elevation + lens.rearTilt * rear - 0.27 * night
     const {
       approach,
       lift,
@@ -155,6 +159,21 @@ async function play() {
       left = right = oakFocus.dot(screenX)
       bottom = oakFocus.dot(screenY) - 6.9
       top = oakFocus.dot(screenY) + 17.35
+    }
+    // Down in the shaft the lamp opens the framing along with the room.
+    const { exposure } = worlds[state.world]
+    if (exposure) {
+      const wide = exposure(state)
+      const { boards, centre } = worlds[state.world].points
+      const depth = clamp((boards[1] - catPos.y) / (boards[1] - centre[1]))
+      const close = night * (1 - smooth(clamp((depth - 0.69) / 0.25)))
+      const half = clamp(4.5 * height / width, 7.2, 8) * (1 - close * 0.48)
+      const x = catPos.dot(screenX), y = catPos.dot(screenY) + (depth - 0.5) * half * 0.7
+      const radius = 4.6 - 2.32 * close
+      left = T.MathUtils.lerp(x - radius, left, wide)
+      right = T.MathUtils.lerp(x + radius, right, wide)
+      top = T.MathUtils.lerp(y + half, top, wide)
+      bottom = T.MathUtils.lerp(y - half, bottom, wide)
     }
     const span = meadow ? 26.5 : right - left
     const h = Math.max(top - bottom, span * height / width) /
@@ -216,6 +235,8 @@ async function play() {
     if (state.world === 'winter' && camera.isOrthographicCamera)
       bias = coatDepth(catPos, eye, motion.pose.up, state.mechanism)
     if (meadow && camera.isOrthographicCamera) bias = branchDepth(catPos, eye)
+    if (worlds[state.world].coatLift && camera.isOrthographicCamera)
+      bias = worlds[state.world].coatLift(catPos, eye)
     stage.animate(time, state, cat, motion.pose, camera, bias)
     if (bias) catPos.addScaledVector(eye, bias)
     cat.visibility(camera)
@@ -520,6 +541,7 @@ async function play() {
     previous = now
     if (menu.screen === 'pause' || document.hidden) return
     if (menu.title) {
+      dark.value = 0
       sound.ambience(false, time)
       mist.style.opacity = motes.style.opacity = 1
       title(renderer, width, height, dt)
@@ -606,7 +628,8 @@ async function play() {
       ),
     })
   }
-  if (fall) menu.launch('autumn', false)
+  if (params.has('ground')) menu.launch('ground', false)
+  else if (fall) menu.launch('autumn', false)
   else if (params.has('spring')) menu.launch('spring', false)
   else if (basin) menu.launch('basin', false)
   render(previous)

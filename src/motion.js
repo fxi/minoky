@@ -28,6 +28,11 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
     ...(level === 'taj' ? { crank: 2 } : {}),
     ...(level === 'cube' || level === 'spring' || fall ? { crank: 2, lamp: 2 } : {}),
   }
+  if (worlds[level].practicePose) {
+    mechanism.die = worlds[level].practicePose(mechanism.die)
+    mechanism[springSeal] = Number(power)
+    mechanism.crank = mechanism.lamp = 2
+  }
   let track, goal, distance, drive, animation
   const state = {
     world: level,
@@ -199,14 +204,13 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
   }
   sealed.forEach((world) => {
     const key = seal(world)
-    const toggle = world !== 'ground'
     drives[key] = {
       world: key === autumnSeal ? 'moon' : world,
       get: () => mechanism[key],
       set: (value) => (mechanism[key] = clamp(value)),
       units: 1,
-      teeth: toggle ? 1 : 6,
-      step: toggle ? (start) => 1 - 2 * start : undefined,
+      teeth: 1,
+      step: (start) => 1 - 2 * start,
       tick: () => sound.stoneClick?.(),
       latch: (end) => ringSeal(world, end),
     }
@@ -395,7 +399,7 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
   function update(dt, time, angle) {
     if (state.contact) {
       state.contact.age += dt
-      if (state.contact.age >= 1) state.contact = null
+      if (state.contact.age >= (worlds[state.contact.world].contactTime ?? 1)) state.contact = null
     }
     if (state.cubeReveal < 1) state.cubeReveal = clamp(state.cubeReveal + dt / 0.6)
     if (animation) {
@@ -440,6 +444,9 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
     }
     if (state.world === 'autumn' && !drive && !animation) advanceFall(state, dt, sound)
     updateLocks(state, worlds[state.world].controls, dt, sound)
+    // A steep descent would hide the irises under the brow.
+    if (worlds[state.world].darkness)
+      pose.chin = worlds[state.world].darkness(state, pos) * (0.35 - 0.37 * pose.pitch)
     cat.update(dt, time, pose, state.ending ? 0.6 : angle)
   }
   return {

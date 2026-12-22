@@ -1,6 +1,5 @@
-import { onSealPlate } from './controls.js'
 import { angleFor, turn } from './level.js'
-import { cubePoints, die, facing, grips, seal, sealed, sealKnob } from './cube.js'
+import { cubePoints, die, facing, grips } from './cube.js'
 
 // Unproject the pointer into the plane the grip travels in. Both arcs of
 // its ellipse turn the same way. Crossing the angle cut keeps the turn.
@@ -42,17 +41,6 @@ function rotary({ kind, at, pivot, step, normal, lip }) {
   }
 }
 export const cubeControls = grips.map(rotary)
-// The seal of a stage slides in its slot.
-export const sealControl = (world) => ({
-  kind: seal(world),
-  range: 1,
-  reach: [18, 0.5],
-  at: sealKnob,
-  station: 'centre',
-  shown: onSealPlate,
-  value: (state) => state.mechanism[seal(world)],
-})
-export const sealWorlds = sealed
 
 // The gate is tapped as an arch and the stage as its whole opening. A
 // stage that is not the right way up is still named, so that Minoky can

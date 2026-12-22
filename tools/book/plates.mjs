@@ -72,7 +72,7 @@ export const plates = [
       ['spring', 'Spring   /   Moss arcs'],
       ['autumn', 'Autumn   /   Oak and oxide'],
       ['sky', 'Sky   /   Ivory ring'],
-      ['ground', 'Ground   /   Strata'],
+      ['ground', 'Ground   /   Stepped strata'],
     ],
     works: 'The arch stays behind the galleries. Each lintel turns with its stage and marks the top. Three ridges identify a grip. The gangway ends in a white seam.',
     watch: 'Check all 24 orientations. The front stage must be upright to enter. Keep the sill free of drag targets while the gangway is in use.',

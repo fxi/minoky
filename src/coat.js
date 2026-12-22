@@ -88,7 +88,7 @@ function velvet() {
   return mat
 }
 
-function amber() {
+function amber(dark) {
   const mat = new T.MeshBasicNodeMaterial({ side: T.DoubleSide })
   // Project onto the moving aperture, so blinking hides the pupil intact.
   const p = vec2(positionLocal.x.abs().sub(0.071).div(0.037), positionLocal.y.sub(0.009).div(0.034))
@@ -107,13 +107,21 @@ function amber() {
     .oneMinus()
     .add(smoothstep(0.027, 0.063, q.distance(vec2(0.06, 0.51))).oneMinus())
   mat.colorNode = glass.add(reflection).add(vec3(glint))
+  if (dark) {
+    // Eyeshine lives on the animated cornea. The iris, pupil, lids,
+    // head direction and depth test all keep their ordinary geometry.
+    const tapetum = color(0xffbf32).mul(rays.add(1)).mul(3.8)
+    const lit = mix(color(0x130b05), tapetum, smoothstep(0.44, 0.54, pupil))
+    mat.colorNode = mix(mat.colorNode, lit.add(vec3(glint)), dark)
+  }
   return mat
 }
 
-export function dress(scene) {
+export function dress(scene, dark) {
   const fur = velvet()
+  if (dark) fur.colorNode = fur.colorNode.mul(dark.mul(-0.924).add(1))
   const detail = {
-    Cornea: amber(),
+    Cornea: amber(dark),
     Nose: new T.MeshPhongMaterial({ color: 0x33252c, specular: 0x454053, shininess: 24 }),
     Mouth: new T.MeshBasicMaterial({ color: 0x07060b }),
     Whiskers: new T.MeshBasicMaterial({ color: 0x888699, transparent: true, opacity: 0.64 }),

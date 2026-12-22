@@ -13,7 +13,7 @@ import { buildSanctuary } from './sanctuary.js'
 import { buildAqueducts } from './aqueducts.js'
 import { buildMausoleum } from './mausoleum.js'
 import { buildLagoon } from './lagoon.js'
-import { buildCube, buildStage, buildVoid, stageSky } from './rubik.js'
+import { buildCube, buildStage, buildVoid } from './rubik.js'
 import { inner } from './cube.js'
 import { lakeHeight, reflectionOpacity } from './winter.js'
 import { createPortal } from './portal.js'
@@ -52,10 +52,16 @@ export async function createStage({ basin = false } = {}) {
     group.visible = false
     scene.add(group)
     if (world === 'autumn') continue
+    if (world === 'ground') {
+      const { buildDescent } = await import('./underground.js')
+      const underground = buildDescent(group, sanctuary.stoneTex)
+      skies.ground = underground.backdrop
+      sets.push(underground)
+      continue
+    }
     const set = buildStage(group, world, sanctuary.stoneTex)
     sets.push(set)
-    const sky = set.backdrop ?? stageSky(world)
-    skies[world] = typeof sky === 'function' ? sky : () => sky
+    skies[world] = set.backdrop
   }
   let pool
   if (basin) {
@@ -96,6 +102,7 @@ export async function createStage({ basin = false } = {}) {
     if (world !== 'winter') windows[world] = createOcclusion(group, world === 'autumn' ? {close: oak.close} : {})
   }
   let previous
+  const shadowEye = new T.Vector3()
   const shadow = flat(glowMap, 1.46, 0.85, 0x0b1224)
   shadow.scale.x = 0.62
   shadow.renderOrder = 2
@@ -175,22 +182,23 @@ export async function createStage({ basin = false } = {}) {
       sanctuary.update(time, state)
       mausoleum.update(time, state)
       frame.update(time, state)
-      if (state.mechanism) for (const set of sets) set.update(state, cat, camera, time, bias, parts)
+      if (state.mechanism) for (const set of sets) set.update(state, cat, camera, time, bias, parts, paws, pose)
     }
     // A long walk to the door can still traverse a hidden landing.
     // Retire the window when the lens switches to the passage dolly.
+    const landingLift = state.world === 'ground' ? bias : 0
     const reveal = !state.preview && !state.passage?.crossed && camera?.isOrthographicCamera && windows[state.world]
     if (previous && previous !== reveal) previous(null)
     previous = reveal
     if (reveal) {
       const local = worlds[state.world].controls.find((control) => control.station && control.shown(state))
-      reveal(camera, cat, time, local && local.at(local.value(state)))
+      reveal(camera, cat, time, local && local.at(local.value(state)), landingLift)
     } else if (!state.preview && !camera?.isOrthographicCamera) groups[state.world].updateMatrixWorld()
     const atStream = state.world === 'spring'
     const atPool = state.world === 'basin'
     if (atPool) pool.update(state, cat, parts, time)
     const atSea = state.world === 'summer'
-    const contactAt = p => atSea ? summerFooting(p) : atPool ? footing(p.x) : 1
+    const contactAt = p => atSea ? summerFooting(p) : atPool ? footing(p.x) : worlds[state.world]?.contactAt?.(p, state.mechanism) ?? 1
     if (parts) reflect(cat, parts, state)
     for (const { material, night, dawn, noon } of shades)
       material.color.copy(state.world === 'taj' ? dawn : state.world in skies || state.world === 'cube' ? noon : night)
@@ -212,7 +220,7 @@ export async function createStage({ basin = false } = {}) {
           through
         )
       : light(state.world)
-    cast.material.opacity = (atPool || atSea || atStream ? 0 : 1) * 0.44 * moonlight * level * clamp(shadowUp.y)
+    cast.material.opacity = contact * (atPool || atSea || atStream ? 0 : 1) * 0.44 * moonlight * level * clamp(shadowUp.y)
     cast.position.copy(cat.position)
     const sun = state.world === 'winter' ? winterDome.sun : state.world === 'cube' ? cubeDome.sun : null
     cast.rotation.z = sun ? Math.atan2(sun[0], sun[2]) : 0.45
@@ -227,6 +235,14 @@ export async function createStage({ basin = false } = {}) {
       pad.quaternion.copy(cat.quaternion).multiply(paw.quaternion).multiply(flatAlign)
       const lift = Math.max(pose.feet[i].lift, paw.position.y - pose.feet[i].y - 0.004)
       pad.material.opacity = contactAt(pad.position) * 0.78 * clamp(1 - 12 * lift)
+    }
+    // At an impossible landing the coat and its contact shadows share
+    // the same apparent floor, including the instant the track changes sides.
+    if (landingLift) {
+      camera.getWorldDirection(shadowEye)
+      shadow.position.addScaledVector(shadowEye, -landingLift)
+      cast.position.addScaledVector(shadowEye, -landingLift)
+      for (const pad of contacts) pad.position.addScaledVector(shadowEye, -landingLift)
     }
   }
   return { scene, city, cloister, taj, groups, traveller, portal, animate, oak }

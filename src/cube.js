@@ -131,7 +131,7 @@ export function cubeEdges(view, mechanism) {
 
 // Every stage is built behind the same doorway, in the same place: the
 // front face of the die at rest. Depth is measured from the sill.
-export const depth = { boards: 2.4, centre: 7, seal: 8.3, far: 10.5 }
+export const depth = { boards: 2.4, centre: 7, far: 10.5 }
 // Seconds for the camera to take its place behind Minoky on the way out.
 export const returnTurn = 1.25
 const inside = (z) => cubePoint([0, die.sill, die.front - z])
@@ -160,11 +160,9 @@ export function sealLever([x, y, z], [nx, nz]) {
   }
 }
 
-// The seal is a knob in a slot at the back of the plate in the centre.
-export const sealKnob = (value) => cubePoint([-0.45 + 0.9 * value, die.sill + 0.78, die.front - depth.seal - 0.17])
-export function stageEdges(world, mechanism) {
+export function skyEdges(mechanism) {
   const edges = [line('sill', 'boards'), line('boards', 'centre')]
-  if (world === 'sky' && unlocked(mechanism)) edges.push(line('centre', 'exit'))
+  if (unlocked(mechanism)) edges.push(line('centre', 'exit'))
   return edges
 }
 

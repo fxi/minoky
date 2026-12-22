@@ -7,9 +7,8 @@ import { boardMarks, seeded, skyMap } from './formwork.js'
 import { abs, max, normalWorld, texture, uv, vec3 } from 'three/tsl'
 import { radius, rise, steps, treadDepth, turn } from './level.js'
 import { caster, hood, drum, opening, panel, plate, section, ring } from './concrete.js'
-import { halo, gripFeedback } from './materials.js'
 import { buildWinter } from './frost.js'
-import { origin, local, die, lipAt, apron, stages, open, depth, axes, seal, sealed, sealKnob, unlocked, lampLevel } from './cube.js'
+import { origin, local, die, lipAt, apron, stages, open, depth, axes, seal, sealed, unlocked } from './cube.js'
 
 // Lit, shaded and upper faces of the theatre stone.
 const beton = ['#a79f95', '#4e4949', '#c9c4bd']
@@ -320,17 +319,6 @@ export function buildCube(root, map) {
   }
 }
 
-// One stage of the theatre. All six are built behind the same doorway and
-// reach far beyond the back of the die. The far end fades into its sky.
-const walk = ['#f4efe3', '#e2ddd2', '#fcf9f1']
-const ink = ['#343849', '#2a2d3c', '#3d4155']
-const rouge = ['#d04a33', '#96302a', '#e06a4c']
-const themes = {
-  sky: { sky: '#8fb0e6', stone: ['#eef2f8', '#9fb2d6', '#ffffff'], accent: ['#ffffff', '#c3d2ee', '#ffffff'], second: ['#4767bd', '#2b4186', '#6b8ada'] },
-  ground: { sky: '#3b302c', stone: ['#8d7566', '#4a3c38', '#a48a78'], accent: ['#d98a3c', '#8c5426', '#f0a856'], second: ['#5e4a42', '#352a28', '#74605a'] },
-}
-export const stageSky = (world) => new T.Color(themes[world].sky)
-
 export function buildStage(root, world, map) {
   // The return threshold belongs to the stage, including the winter hall.
   const stripe = new T.MeshBasicMaterial({ color: 0xe44d34 })
@@ -338,9 +326,16 @@ export function buildStage(root, world, map) {
   if (world === 'winter') return buildWinter(root, map)
   if (world === 'summer') return buildSummer(root, map)
   if (world === 'spring') return buildStream(root, map)
+  return buildSky(root, map)
+}
+
+function buildSky(root, map) {
   root.position.set(...origin)
-  const theme = themes[world]
-  const air = new T.Color(theme.sky)
+  const air = new T.Color('#8fb0e6')
+  const walk = ['#f4efe3', '#e2ddd2', '#fcf9f1']
+  const rouge = ['#d04a33', '#96302a', '#e06a4c']
+  const s = ['#eef2f8', '#9fb2d6', '#ffffff']
+  const accent = ['#ffffff', '#c3d2ee', '#ffffff']
   const z0 = die.front - inset
   // Distance takes the colour of the sky, as painted flats do.
   const fade = (color, v, n, palette, x, y, z) => {
@@ -349,96 +344,26 @@ export function buildStage(root, world, map) {
   }
   const stone = caster(root, map, { shade: fade })
   const paint = caster(root, null, { shade: fade })
-  const { stone: s, accent, second } = theme
   // x across, y up, d back from the doorway.
   const box = (x0, x1, y0, y1, d0, d1, palette = s, on = stone) =>
     on.block((x0 + x1) / 2, (y0 + y1) / 2, z0 - (d0 + d1) / 2, x1 - x0, y1 - y0, d1 - d0, palette)
-  const column = (x, d, r, h, palette = s, y = 0) => stone.place(drum(r, h, 20), x, y + h, z0 - d, palette)
-  let seed = world.length * 7919 + world.charCodeAt(0)
-  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
-  const between = (a, b) => a + (b - a) * random()
-  const deck = world !== 'sky'
-  if (deck) {
-    box(-7, 7, -0.5, 0, 0, 18)
-    box(-0.66, 0.66, 0, 0.012, 0, depth.centre + 0.7, walk)
-    // Wings, as in a theatre: each pair stands further apart and taller.
-    for (let i = 0; i < 3; i++)
-      for (const side of [-1, 1]) {
-        const x = side * (3.3 + i * 1.1),
-          d = 3.2 + i * 4.6
-        box(Math.min(x, x + side * 2.6), Math.max(x, x + side * 2.6), 0, 4.6 + i * 1.5, d, d + 0.45)
-      }
-    box(-7, 7, 0, 9.5, 18, 18.5)
+  const between = seeded(23872)
+  // A causeway with nothing under it, clouds above and below, and a door.
+  box(-0.7, 0.7, -0.3, 0, 0, depth.far + 1.4, walk)
+  for (let i = 0; i < 5; i++) box(-0.12, 0.12, -30, -0.3, 1.2 + i * 2.5, 1.44 + i * 2.5)
+  for (let i = 0; i < 26; i++) {
+    const w = between(1.6, 4.4),
+      x = between(-9, 9),
+      y = between(-9, 9),
+      d = between(1, 22)
+    if (Math.abs(x) < 1.4 + w / 2 && y > -1.2 && y < 3.4) continue
+    box(x - w / 2, x + w / 2, y, y + between(0.35, 0.8), d - w * 0.35, d + w * 0.35, accent, paint)
   }
-  if (world === 'sky') {
-    // A causeway with nothing under it, clouds above and below, and a door.
-    box(-0.7, 0.7, -0.3, 0, 0, depth.far + 1.4, walk)
-    for (let i = 0; i < 5; i++) box(-0.12, 0.12, -30, -0.3, 1.2 + i * 2.5, 1.44 + i * 2.5)
-    for (let i = 0; i < 26; i++) {
-      const w = between(1.6, 4.4),
-        x = between(-9, 9),
-        y = between(-9, 9),
-        d = between(1, 22)
-      if (Math.abs(x) < 1.4 + w / 2 && y > -1.2 && y < 3.4) continue
-      box(x - w / 2, x + w / 2, y, y + between(0.35, 0.8), d - w * 0.35, d + w * 0.35, accent, paint)
-    }
-    const d = depth.far
-    stone.place(hood(2.5, 1.56, 1.68, 0.84), 0, -0.01, z0 - d + inset, s)
-    paint.place(hood(1.83, 1.57, 1.68, 0.05), 0, 0, z0 - d + inset + 0.44, rouge)
-  }
-  if (world === 'ground') {
-    // Under the floor: strata overhead, piers like roots and one warm lamp.
-    box(-7, 7, 6.2, 7, 0, 18, second)
-    for (let i = 0; i < 9; i++) {
-      const x = between(1.8, 6) * (i % 2 ? 1 : -1),
-        d = between(2, 16),
-        r = between(0.3, 0.7)
-      column(x, d, r, 6.2)
-      box(x - r - 0.3, x + r + 0.3, 0, 0.3, d - r - 0.3, d + r + 0.3)
-    }
-    for (let i = 0; i < 5; i++) box(-7, -7 + 1.2 * (5 - i), 0.6 * i, 0.6 * (i + 1), 0, 18, second)
-    box(-0.03, 0.03, 3.7, 6.2, depth.centre + 2.17, depth.centre + 2.23, second, paint)
-  }
-  // The seal: a round plate to stand on and a console with a slot.
-  const local = (p) => p.map((v, i) => v - origin[i])
-  if (world !== 'sky') {
-    const d = depth.seal - inset
-    paint.place(new T.CylinderGeometry(0.62, 0.62, 0.03, 40), 0, 0.02, z0 - depth.centre + inset, theme.second)
-    box(-0.8, 0.8, 0, 0.62, d - 0.02, d + 0.36)
-    box(-0.62, 0.62, 0.62, 0.66, d + 0.02, d + 0.32, ink, paint)
-  }
+  const d = depth.far
+  stone.place(hood(2.5, 1.56, 1.68, 0.84), 0, -0.01, z0 - d + inset, s)
+  paint.place(hood(1.83, 1.57, 1.68, 0.05), 0, 0, z0 - d + inset + 0.44, rouge)
   stone.finish()
   paint.finish()
-  if (world !== 'sky') {
-    const knob = new T.Mesh(new T.SphereGeometry(0.17, 24, 16), new T.MeshBasicMaterial({ color: 0xf0bb2e }))
-    root.add(knob)
-    const depress = gripFeedback(knob)
-    const off = new T.Color(0x3d4155), on = new T.Color(0xffefd0)
-    const glass = new T.MeshBasicMaterial({ color: off })
-    const [, , z] = local(sealKnob(1))
-    const lamp = put(root, new T.SphereGeometry(0.1, 16, 10), glass, 0.69, 0.68, z - 0.1)
-    // Lift the sprite above the console so the edge never cuts into the glow.
-    const glow = halo(root, lamp.position.toArray(), 1.08, 0xffebbc, 0)
-    glow.position.y += 0.16
-    glow.material.depthTest = true
-    let pendant
-    if (world === 'ground') {
-      const bulb = put(root, new T.SphereGeometry(0.34, 20, 14), glass, 0, 3.4, z0 - depth.centre - 2.2)
-      pendant = halo(root, bulb.position.toArray(), 5, 0xffb060, 0)
-      pendant.material.depthTest = true
-    }
-    return {
-      update(state) {
-        const value = state.mechanism[seal(world)]
-        knob.position.set(...local(sealKnob(value)))
-        knob.position.y -= 0.075 * depress(state.locks?.[seal(world)])
-        const light = lampLevel(state, world)
-        glass.color.copy(off).lerp(on, light)
-        glow.material.opacity = 0.9 * light
-        if (pendant) pendant.material.opacity = 0.65 * light
-      },
-    }
-  }
   // Five lights over the door of the sky, one for each seal.
   const pips = sealed.map((name, i) => {
     const pip = new T.Mesh(new T.SphereGeometry(0.09, 16, 12), new T.MeshBasicMaterial())
@@ -450,6 +375,7 @@ export function buildStage(root, world, map) {
   veil.position.set(0, 1.2, z0 - depth.far + inset + 0.3)
   root.add(veil)
   return {
+    backdrop: () => air,
     update({ mechanism }) {
       for (const { pip, name } of pips) pip.material.color.setHex(mechanism[seal(name)] === 1 ? 0xffe2a6 : 0x35477a)
       veil.visible = !unlocked(mechanism)

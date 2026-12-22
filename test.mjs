@@ -18,10 +18,12 @@ const [engine = 'chromium', executablePath] = process.argv
   .slice(2)
   .filter((arg) => !arg.startsWith('--'))
 const basin = process.argv.includes('--basin')
+const ground = process.argv.includes('--ground') && !process.argv.includes('--cube')
+const unpowered = process.argv.includes('--no-power')
 const fall = process.argv.includes('--fall')
 const spring = process.argv.includes('--spring') && !process.argv.includes('--cube')
 const landscape = process.argv.includes('--landscape')
-const season = ['winter', 'summer', 'spring', 'autumn'].find((id) => process.argv.includes('--' + id))
+const season = ['winter', 'summer', 'spring', 'autumn', 'ground'].find((id) => process.argv.includes('--' + id))
 const prefix = engine + (landscape ? '-wide' : '')
 let browser
 async function play() {
@@ -61,7 +63,11 @@ async function play() {
         })
     })
   }
-  await page.goto(vite.resolvedUrls.local[0] + (fall ? '?test&fall' : spring ? '?test&spring' : basin ? '?test&basin' : '?test'))
+  const practice = ground ? 'ground' : fall ? 'fall' : spring ? 'spring' : basin ? 'basin' : null
+  const query = new URLSearchParams('test')
+  if (practice) query.set(practice, '')
+  if (ground && unpowered) query.set('power', 'off')
+  await page.goto(vite.resolvedUrls.local[0] + '?' + query)
   await page.waitForFunction(() => window.minoky || !document.querySelector('#error').hidden)
   // Sample every rendered frame, including those between Playwright actions.
   await page.evaluate(() => {
@@ -282,7 +288,7 @@ async function play() {
       await page.touchscreen.tap(x + (x - u) * 1.6, y + (y - v) * 1.6 - 30)
       await page.waitForFunction(() => window.minoky().passage?.travel >= 0.3)
       await shot('cube-enter-' + scene)
-      if (scene === 'winter' || scene === 'spring' || scene === 'autumn') {
+      if (['winter', 'spring', 'autumn', 'ground'].includes(scene)) {
         await page.waitForFunction(() => window.minoky().passage?.exit >= 0.5)
         await page.screenshot({ path: '.test-results/' + prefix + '-' + scene + '-reveal.png' })
       }
@@ -490,6 +496,7 @@ async function play() {
     if (season) {
       await go('apron')
       await bring(season)
+      if (season === 'ground') await shot('cube-ground-facing')
       await enter(season)
       if (season === 'winter') await winterWalk()
       else if (season === 'spring') await visitSpring()
@@ -499,6 +506,15 @@ async function play() {
         await enter('autumn')
         assert.equal((await status()).mechanism.season, turns - 1)
         assert.equal((await status()).mechanism.seal_autumn, 1)
+        await leave()
+      } else if (season === 'ground') {
+        await groundWalk(false)
+        await leave()
+        assert.equal((await status()).node, 'apron')
+        await enter('ground')
+        const state = await status()
+        assert.equal(state.mechanism.seal_ground, 1)
+        assert.equal(C.lampLevel(state, 'ground'), 0)
         await leave()
       } else await summerWalk()
       return
@@ -585,10 +601,9 @@ async function play() {
         const state = await status()
         assert.equal(state.mechanism[C.seal(first)], 1)
         assert.equal(C.lampLevel(state, first), 0)
-      } else {
-        await click('centre')
-        await wait('centre')
-        await slide(C.seal(world), 1)
+      } else if (world === 'ground') {
+        await groundWalk(true)
+        assert.ok(C.unlocked((await status()).mechanism))
       }
       await shot('cube-' + world)
       await leave()
@@ -888,6 +903,61 @@ async function play() {
     assert.equal(await page.evaluate(() => localStorage.getItem('minoky.cube')), null)
     assert.deepEqual(errors, [])
     console.log('Pass — Fall in', engine, (await status()).backend)
+    return
+  }
+  async function groundWalk(power) {
+    await page.evaluate(() => (window.fast = true))
+    await idle()
+    assert.equal((await status()).scene, 'ground')
+    assert.equal(C.connected((await status()).mechanism), power)
+    const go = async (node, black = false) => {
+      if (black) {
+        const { width, height } = page.viewportSize()
+        await page.touchscreen.tap(width / 2, height * 0.8)
+      } else await click(node)
+      await idle()
+      await shot('descent-' + node)
+      assert.equal((await status()).node, node, 'walk to ' + node)
+    }
+    await shot('descent-start')
+    for (const node of ['edge', 'landing', 'echo', 'hollow', 'deep', 'centre']) await go(node, true)
+    await page.touchscreen.tap(...(await status()).handles.seal_ground.knob)
+    await idle()
+    await page.waitForFunction(() => !window.minoky().contact)
+    assert.equal((await status()).mechanism.seal_ground, 1)
+    await shot('descent-switch')
+    assert.equal(C.lampLevel(await status(), 'ground'), Number(power))
+    if (power) {
+      await go('westLip')
+      for (const [view, node] of [[1, 'westGap'], [0, 'westEnd'], [3, 'boards']]) {
+        await page.keyboard.press(view === 1 ? 'ArrowRight' : 'ArrowLeft')
+        await idle()
+        assert.equal((await status()).view, view)
+        await shot('descent-view-' + view)
+        await go(node)
+      }
+    } else {
+      const { width, height } = page.viewportSize()
+      await page.touchscreen.tap(width / 2, height * 0.2)
+      await page.waitForFunction(() => {
+        const { moving, targets, cat } = window.minoky()
+        return moving && targets.centre[1] - cat[1] > 500
+      })
+      await shot('descent-ascent')
+      await idle()
+      assert.equal((await status()).node, 'boards')
+    }
+  }
+  if (ground) {
+    if (landscape) await page.setViewportSize({ width: 1200, height: 805 })
+    await groundWalk(!unpowered)
+    await click('sill')
+    await arrived('cube')
+    await shot('descent-quay')
+    assert.equal(C.open((await status()).mechanism), 5)
+    assert.equal(await page.evaluate(() => localStorage.getItem('minoky.cube')), null)
+    assert.deepEqual(errors, [])
+    console.log('Pass — Ground in', engine, (await status()).backend)
     return
   }
   if (spring) return springWalk()

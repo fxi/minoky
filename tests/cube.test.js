@@ -305,6 +305,37 @@ test('the other seals hold through a brownout and light on reconnection in any o
   assert.equal(unlocked(mechanism), false)
 })
 
+test('Ground remembers a dark visit when Spring brings the shaft back to life', () => {
+  const { state, motion, walk, swing, crossSpring } = setup()
+  function enterGround() {
+    swing('tip', -1)
+    swing('roll', 1)
+    swing('roll', 1)
+    walk('stage5')
+    assert.equal(state.world, 'ground')
+    assert.equal(state.node, 'boards')
+  }
+  enterGround()
+  walk('centre')
+  swing(seal('ground'), 1)
+  walk('boards')
+  walk('sill')
+  assert.equal(lampLevel(state, 'ground'), 0)
+  assert.equal(state.mechanism[seal('ground')], 1)
+
+  swing('roll', -1)
+  swing('roll', -1)
+  swing('tip', 1)
+  walk('stage0')
+  crossSpring()
+  walk('sill')
+  enterGround()
+  assert.equal(lampLevel(state, 'ground'), 1)
+  assert.equal(motion.tap('centre'), false)
+  walk('sill')
+  assert.equal(state.node, 'apron')
+})
+
 test('five seals open the door at the far end of the sky', () => {
   const { state, motion, walk, swing, tick, crossSpring } = setup()
   // The shortest way round to each stage, found over the three axes.
@@ -373,7 +404,11 @@ test('five seals open the door at the far end of the sky', () => {
       assert.equal(state.world, 'moon')
       walk('centre')
     } else if (world === 'spring') crossSpring()
-    else walk('centre')
+    else if (world === 'ground') {
+      near(worlds.ground.points.sill, cubePoints['stage' + index])
+      assert.equal(motion.engage(seal(world)), false)
+      for (const node of ['edge', 'landing', 'echo', 'hollow', 'deep', 'centre']) walk(node)
+    }
     if (world !== 'spring') {
       assert.ok(motion.engage(seal(world)))
       motion.drag(0.8)
@@ -399,6 +434,16 @@ test('five seals open the door at the far end of the sky', () => {
       swing('sun', 1)
       walk('foot')
       swing('sun', -2)
+      walk('boards')
+    }
+    if (world === 'ground') {
+      assert.equal(motion.tap('boards'), false)
+      walk('westLip')
+      state.view = 1
+      walk('westGap')
+      state.view = 0
+      walk('westEnd')
+      state.view = 3
       walk('boards')
     }
     if (world === 'autumn') {
