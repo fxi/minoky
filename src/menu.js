@@ -105,8 +105,8 @@ export function createMenu(sound, { start, resume, suspend, look }) {
     el('mute').setAttribute('aria-label', value ? 'Unmute sound' : 'Mute sound')
   }
 
-  function launch(id) {
-    sound.start()
+  function launch(id, gesture = true) {
+    if (gesture) sound.start()
     current = id
     suspended = false
     start(id)
@@ -209,6 +209,7 @@ export function createMenu(sound, { start, resume, suspend, look }) {
 
   return {
     pause,
+    launch,
     get screen() {
       return screen
     },

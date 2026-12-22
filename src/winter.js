@@ -1,6 +1,6 @@
 import { onSealPlate } from './controls.js'
 import { angleFor, clamp, smooth } from './level.js'
-import { cubePoint, depth, die, seal } from './cube.js'
+import { cubePoint, depth, die, seal, sealLever, sealPlate } from './cube.js'
 
 // All plans are in stage coordinates (right, height above the sill, depth).
 // The same centreline drives the masonry, picking and Minoky's footsteps.
@@ -188,21 +188,8 @@ export function coatDepth(position, eye, up, mechanism) {
 
 // Local to the base of the seal wall. The lever swings about X.
 export const sealBase = [plan.centre[0], plan.centre[1], plan.centre[2] + 1.72]
-export const sealPlate = { radius: 0.72, height: (depth) => 0.006 + 0.05 * depth }
-export const lever = {
-  pivot: [0, 1.02, 0.25],
-  length: 0.69,
-  // The arm resists at first, then snaps past the central contact.
-  angle(v) {
-    const contact = smooth(clamp((v - 0.38) / 0.24))
-    return (0.5 - 0.7 * v - 0.3 * contact) * 1.66
-  },
-  at(v) {
-    const [, y, z] = this.pivot
-    return stagePoint(sealBase[0], sealBase[1] + y - this.length * Math.sin(this.angle(v)),
-      sealBase[2] - z - this.length * Math.cos(this.angle(v)))
-  },
-}
+export { sealPlate }
+export const lever = sealLever(stagePoint(...sealBase), [0, 1])
 
 // Keep the entire lower stroke clear of the exit stripe in the arrival view.
 export const iceRail = { x: -8.5, depth: 1.86, margin: 0.56, travel: 2.4 }

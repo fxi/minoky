@@ -1,3 +1,7 @@
+import { buildBasin } from './bath.js'
+import { footing } from './basin.js'
+import { cubeDome, winterDome } from './dome.js'
+import { summerFooting } from './summer.js'
 import { createOcclusion } from './occlusion.js'
 import * as T from 'three/webgpu'
 import { materialOpacity, positionWorld, smoothstep } from 'three/tsl'
@@ -16,7 +20,7 @@ import { createPortal } from './portal.js'
 import { worlds, doors } from './worlds.js'
 import { origin } from './taj.js'
 
-export async function createStage() {
+export async function createStage({ basin = false } = {}) {
   const scene = new T.Scene(),
     city = new T.Group(),
     cloister = new T.Group(),
@@ -45,11 +49,20 @@ export async function createStage() {
   const sets = []
   for (const world of inner) {
     const group = (groups[world] = new T.Group())
-    sets.push(buildStage(group, world, sanctuary.stoneTex))
+    const set = buildStage(group, world, sanctuary.stoneTex)
+    sets.push(set)
     group.visible = false
     scene.add(group)
-    const sky = stageSky(world)
+    const sky = set.backdrop ?? stageSky(world)
     skies[world] = typeof sky === 'function' ? sky : () => sky
+  }
+  let pool
+  if (basin) {
+    groups.basin = new T.Group()
+    groups.basin.visible = false
+    scene.add(groups.basin)
+    pool = buildBasin(groups.basin, sanctuary.stoneTex)
+    skies.basin = pool.backdrop
   }
   const portal = createPortal(
     scene,
@@ -79,7 +92,6 @@ export async function createStage() {
   traveller.add(shadow)
   const cast = flat(glowMap, 2.05, 0, 0x101d3b)
   cast.scale.x = 0.42
-  cast.rotation.z = 0.45
   cast.renderOrder = 1
   traveller.add(cast)
   const contacts = Array.from({ length: 4 }, () => {
@@ -153,7 +165,7 @@ export async function createStage() {
       sanctuary.update(time, state)
       mausoleum.update(time, state)
       frame.update(time, state)
-      if (state.mechanism) for (const set of sets) set.update(state, cat, camera, time, bias)
+      if (state.mechanism) for (const set of sets) set.update(state, cat, camera, time, bias, parts)
     }
     // A long walk to the door can still traverse a hidden landing.
     // Retire the window when the lens switches to the passage dolly.
@@ -164,6 +176,10 @@ export async function createStage() {
       const local = worlds[state.world].controls.find((control) => control.station && control.shown(state))
       reveal(camera, cat, time, local && local.at(local.value(state)))
     } else if (!state.preview && !camera?.isOrthographicCamera) groups[state.world].updateMatrixWorld()
+    const atPool = state.world === 'basin'
+    if (atPool) pool.update(state, cat, parts, time)
+    const atSea = state.world === 'summer'
+    const contactAt = p => atSea ? summerFooting(p) : atPool ? footing(p.x) : 1
     if (parts) reflect(cat, parts, state)
     for (const { material, night, dawn, noon } of shades)
       material.color.copy(state.world === 'taj' ? dawn : state.world in skies || state.world === 'cube' ? noon : night)
@@ -173,8 +189,9 @@ export async function createStage() {
     // A broad shadow can float beyond a step when the cat turns on stairs.
     const heights = pose.feet.map((foot) => foot.y)
     const level = 1 - smooth(clamp((Math.max(...heights) - Math.min(...heights) - 0.08) / 0.1))
-    shadow.material.opacity = 0.66 * level * (1 - clamp(Math.abs(pose.pitch) * 2))
-    // The cast shadow belongs to the two worlds with a sky.
+    const contact = contactAt(cat.position)
+    shadow.material.opacity = contact * 0.66 * level * (1 - clamp(Math.abs(pose.pitch) * 2))
+    // The pool scenes project the full silhouette in their own shadow pass.
     const { passage } = state
     const through = passage && smooth(clamp((passage.travel + 1) / 2))
     const moonlight = passage
@@ -184,11 +201,13 @@ export async function createStage() {
           through
         )
       : light(state.world)
-    cast.material.opacity = 0.44 * moonlight * level * clamp(shadowUp.y)
+    cast.material.opacity = (atPool || atSea ? 0 : 1) * 0.44 * moonlight * level * clamp(shadowUp.y)
     cast.position.copy(cat.position)
-    cast.position.x -= 0.18
+    const sun = state.world === 'winter' ? winterDome.sun : state.world === 'cube' ? cubeDome.sun : null
+    cast.rotation.z = sun ? Math.atan2(sun[0], sun[2]) : 0.45
+    cast.position.x -= sun ? 0.4 * sun[0] : 0.18
     cast.position.y += 0.014
-    cast.position.z += 0.36
+    cast.position.z += sun ? -0.4 * sun[2] : 0.36
     for (let i = 0; i < contacts.length; i++) {
       const pad = contacts[i],
         paw = paws[i]
@@ -196,7 +215,7 @@ export async function createStage() {
       pad.position.copy(paw.position).applyQuaternion(cat.quaternion).add(cat.position)
       pad.quaternion.copy(cat.quaternion).multiply(paw.quaternion).multiply(flatAlign)
       const lift = Math.max(pose.feet[i].lift, paw.position.y - pose.feet[i].y - 0.004)
-      pad.material.opacity = 0.78 * clamp(1 - 12 * lift)
+      pad.material.opacity = contactAt(pad.position) * 0.78 * clamp(1 - 12 * lift)
     }
   }
   return { scene, city, cloister, taj, groups, traveller, portal, animate }

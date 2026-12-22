@@ -291,7 +291,7 @@ export function followThrough(passage, angle, basePitch) {
   const { travel, time, returning, exit, door } = passage
   // The camera comes to rest on the opening view of the world it enters.
   const { view = 0, camera } = worlds[returning ? door.front : door.back]
-  const home = angleFor(view)
+  const home = angleFor(view) + (camera?.offset ?? 0)
   const rest = (camera?.elevation ?? elevation) + (view === 2 ? camera?.rearTilt ?? rearTilt : 0)
   const axis = returning ? Math.PI : 0
   const delta = Math.atan2(Math.sin(angle - axis), Math.cos(angle - axis))

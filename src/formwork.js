@@ -1,3 +1,4 @@
+import * as T from 'three/webgpu'
 import { canvasMap } from './materials.js'
 
 export function seeded(seed) {
@@ -25,6 +26,24 @@ export function grain(ctx, size, random, layers) {
     ctx.drawImage(layer, 0, 0, size, size)
   }
   ctx.globalAlpha = 1
+}
+
+// All four skies use the same paper. Only the painted layers rotate.
+let paper
+export function skyMap() {
+  if (paper) return paper
+  const map = canvasMap(1536, (ctx, size) => {
+    ctx.fillStyle = '#808080'
+    ctx.fillRect(0, 0, size, size)
+    grain(ctx, size, seeded(847), [
+      [8, 8, 0.09],
+      [64, 64, 0.06],
+      [1536, 1536, 0.08],
+    ])
+  })
+  map.wrapS = map.wrapT = T.MirroredRepeatWrapping
+  paper = map
+  return map
 }
 
 let boards

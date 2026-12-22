@@ -294,6 +294,19 @@ test('five seals open the door at the far end of the sky', () => {
       walk('wheel')
       state.view = 3
       walk('centre')
+    } else if (world === 'summer') {
+      swing('sun', 1)
+      walk('foot')
+      swing('sun', 2)
+      walk('west')
+      swing('sun', -1)
+      swing('shutter', 1)
+      walk('elbow')
+      swing('sun', 2)
+      walk('last')
+      swing('sun', -4)
+      swing('shutter', -2)
+      walk('centre')
     } else walk('centre')
     assert.ok(motion.engage(seal(world)))
     motion.drag(0.8)
@@ -307,6 +320,17 @@ test('five seals open the door at the far end of the sky', () => {
       swing('stair', -3)
       walk('mirror')
       state.view = 2
+      walk('boards')
+    } else if (world === 'summer') {
+      walk('last')
+      swing('sun', 4)
+      walk('elbow')
+      swing('sun', -2)
+      swing('shutter', 2)
+      walk('west')
+      swing('sun', 1)
+      walk('foot')
+      swing('sun', -2)
       walk('boards')
     }
     walk('sill')

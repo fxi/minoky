@@ -15,6 +15,9 @@ Open a thumbnail for the full 2400 × 1600 plate. The numbered leaders point to 
 | [![Plate 09](thumbs/09-visibility-and-reflections.webp)](09-visibility-and-reflections.webp) | **[09 · Visibility and Reflections](09-visibility-and-reflections.webp)**<br>Read the body through one translucent surface.<br><br>[`createOcclusion`](../src/occlusion.js) · [`wallOpacity`](../src/occlusion.js) · [`reflect`](../src/stage.js) · [`reflectionOpacity`](../src/winter.js) |
 | [![Plate 10](thumbs/10-interaction-grammar.webp)](10-interaction-grammar.webp) | **[10 · Interaction Grammar](10-interaction-grammar.webp)**<br>Make the consequence of a pull visible.<br><br>[`controlMode`](../src/controls.js) · [`updateLocks`](../src/controls.js) · [`gripFeedback`](../src/materials.js) · [`buildToggle`](../src/toggle.js) |
 | [![Plate 11](thumbs/11-camera-and-composition.webp)](11-camera-and-composition.webp) | **[11 · Camera and Composition](11-camera-and-composition.webp)**<br>Check the climb from all four bearings.<br><br>[`angleFor`](../src/level.js) · [`frame`](../src/main.js) · [`worlds`](../src/worlds.js) · [`followThrough`](../src/portal.js) |
+| [![Plate 12](thumbs/12-the-solarium.webp)](12-the-solarium.webp) | **[12 · The Solarium](12-the-solarium.webp)**<br>Follow the shadow of each paw across the pool.<br><br>[`projectBlade`](../src/summer.js) · [`castingPoint`](../src/summer.js) · [`shadowLeaves`](../src/solarium.js) · [`rackReach`](../src/slides.js) |
+| [![Plate 13](thumbs/13-the-sun-basin.webp)](13-the-sun-basin.webp) | **[13 · The Sun Basin](13-the-sun-basin.webp)**<br>Follow the paws from stone into open air.<br><br>[`castingPoint`](../src/basin.js) · [`bridgeJoined`](../src/basin.js) · [`travellerShadow`](../src/tide.js) · [`swellField`](../src/tide.js) |
+| [![Plate 14](thumbs/14-the-daytime-sky.webp)](14-the-daytime-sky.webp) | **[14 · The Daytime Sky](14-the-daytime-sky.webp)**<br>Keep the arch still as the sky turns inside it.<br><br>[`vaultGeometry`](../src/dome.js) · [`fitVault`](../src/dome.js) · [`skyDisc`](../src/dome.js) · [`createDome`](../src/dome.js) |
 
 ## Reproduce a study
 
@@ -23,8 +26,8 @@ From the project root, install the locked dependencies with `npm ci`. Install Ch
 - `npm run design:book` rebuilds all plates, thumbnails and this index.
 - `npm run design:book -- 08` rebuilds one plate and the index. Pass several numbers together for a group.
 - `npm run design:book -- --webgl 09` uses the fallback renderer. Run the default command again to restore the standard export.
-- `npm run design:book -- --proof` saves unlabelled camera studies to `.test-results/book/` for lining up the pointers.
-- `npm run design:book -- --measure` samples five fixed views. It reports median CPU submission time over 40 frames and a draw count. It does not measure GPU frame time.
+- `npm run design:book -- --proof` saves unlabelled camera studies to `.test-results/book/` for lining up the pointers. Append `--summer` for the Solarium, `--theatre` for the Cube approach and Winter or `--basin` for the experimental pool.
+- `npm run design:book -- --measure` samples six fixed views. It reports median CPU submission time over 40 frames and a draw count. It does not measure GPU frame time.
 
 The [camera](../tools/book/camera.js) loads the game stage, cat, movement tracks and portal renderer in a local Vite page. [Shot definitions](../tools/book/shots.mjs) set world, node, bearing, vertical span, mechanism values and walking fraction. The portrait study uses the aspect ratio of a 390 × 844 viewport. The lens is framed for each study. The game HUD is omitted. Fonts and antialiasing may differ by platform.
 

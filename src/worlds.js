@@ -1,3 +1,5 @@
+import { basinControls, basinEdges, basinPoints, pickShadow } from './basin.js'
+import { summerPoints, summerControls, summerEdges, summerPoint, solariumSea, pickSummerShadow } from './summer.js'
 import { makeFrameTrack } from './tread.js'
 import { places, gripPosition, ascentEdges } from './level.js'
 import { cloisterPoints, cloisterEdges, sliderPosition } from './cloister.js'
@@ -141,6 +143,34 @@ for (const { world } of stages) {
     ]),
     controls: sealWorlds.includes(world) ? [sealControl(world)] : [],
   }
+}
+// Optional one-pool study, separate from the six faces and saved game.
+worlds.basin = {
+  points: basinPoints, start: 'start',
+  camera: { elevation: 0.315, rearTilt: 0, offset: -0.48 },
+  track: makeFrameTrack,
+  spans: basinEdges, shadowTarget: pickShadow, arches: {},
+  frame: [
+    [-3.8, 0, 3.18], [19, 0, 3.18], [-4.54, 6.96, -6.85], [20.82, 6.1, -5.83], [14, -0.86, 4.9],
+  ],
+  controls: basinControls,
+}
+worlds.summer = {
+  points: summerPoints,
+  start: 'boards',
+  level: 'cube',
+  camera: { elevation: 0.514, rearTilt: 0, offset: -0.18 },
+  shadowTarget: pickSummerShadow,
+  track: makeFrameTrack,
+  spans: state => summerEdges(state.mechanism),
+  arches: { sill: die.opening * 0.8 },
+  frame: [
+    ...Object.values(summerPoints),
+    summerPoint(-8.95, 0, 1), summerPoint(-5.6, 8.28, 30.84),
+    summerPoint(19.68, 8.28, 30.84), summerPoint(18.8, 10.8, 3),
+    summerPoint(17.23, solariumSea, 0.26), summerPoint(-5.66, solariumSea, 28.47),
+  ],
+  controls: summerControls,
 }
 worlds.winter = {
   points: winterPoints,

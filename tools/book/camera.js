@@ -1,5 +1,6 @@
 // A stills camera for the actual game geometry. Only loaded by the book tool.
 import * as T from 'three/webgpu'
+import { domeView, waterDomes } from '../../src/dome.js'
 import { createStage } from '../../src/stage.js'
 import { createCat } from '../../src/cat.js'
 import { createMotion } from '../../src/motion.js'
@@ -16,7 +17,7 @@ const renderer = new T.WebGPURenderer({ antialias: true, alpha: true, forceWebGL
 const still = { sit: 0, sleep: 0, groom: 0, rub: 0, beg: 0 }
 // Build the seeded concrete textures before loading the model. Concurrent
 // loaders otherwise consume random IDs in an order set by I/O completion.
-const stage = await createStage()
+const stage = await createStage({ basin: true })
 const cat = await createCat({ update: () => still })
 await renderer.init()
 stage.traveller.add(cat.scene)
@@ -42,11 +43,13 @@ window.capture = async (shot, width, height, benchmark = false) => {
   const focus = Array.isArray(centre) ? v(centre[0]).lerp(v(centre[1]), centre[2] ?? 0.5) : v(centre)
   focus.add(new T.Vector3(...(shot.shift ?? [0, 0.35, 0])))
   if (shot.portrait) width = Math.round(height * 390 / 844)
-  const yaw = shot.yaw ?? angleFor(view)
+  const yaw = shot.yaw ?? angleFor(view) + (level.camera?.offset ?? 0)
   const lens = level.camera ?? { elevation, rearTilt }
   const pitch = lens.elevation + (view === 2 ? lens.rearTilt : 0)
   const eye = new T.Vector3(Math.sin(yaw), Math.tan(pitch), Math.cos(yaw)).normalize()
-  camera.top = span / 2
+  const theatre = waterDomes[world] && !span ? domeView(width, height, pitch, waterDomes[world]) : null
+  if (theatre) focus.copy(theatre.target)
+  camera.top = (theatre?.span ?? span) / 2
   camera.bottom = -camera.top
   camera.right = camera.top * width / height
   camera.left = -camera.right

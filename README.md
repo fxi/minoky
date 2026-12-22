@@ -17,6 +17,16 @@ Use Node.js 24 and npm. Run `npm ci` and `npm run dev` from the project root. Op
 
 Run `npm run build` followed by `npm run preview` to check the production version. Serve the contents of `dist/` under `/minoky/`.
 
+### Summer study
+
+Open [the sun basin](http://localhost:5173/minoky/?basin) to try one crossing in isolation. The regular Summer route and level progress are independent of the study.
+
+Move the striped grip to the far right to draw the steps out of the stack one by one. Set the left grip to the middle stop. The sun is behind the camera when you face the wall. Turn halfway around to see it over the sea and drag it directly. When the shadows meet, tap a step on the wall or the rust disc across the water. Tap the starting bank to return. Both grips lock while Minoky is over the water.
+
+[Plate 13](design/13-the-sun-basin.webp) shows how the light reveals the missing treads. The two stair profiles in [bath.js](src/bath.js) only appear in the shadow map. [basin.js](src/basin.js) projects them onto the wall and tests the join. [tide.js](src/tide.js) casts the animated cat into a separate depth map and combines several scales of moving noise to ripple the water.
+
+[Plate 14](design/14-the-daytime-sky.webp) shows the [painted half dome](src/dome.js) above the Cube approach, Winter, Summer and Basin. The stone arch faces the viewer while the sky turns inside it. Orbit to find the moon and two small planets. The rust sun stays at a fixed bearing in Cube and Winter. In Summer and Basin you can move the sun to change the shadows.
+
 ## GitHub Pages
 
 The [Pages workflow](./.github/workflows/deploy.yml) runs `npm ci` and `npm run build:pages` on Node.js 24. Pull requests targeting `main` run the tests and production build. A push to `main` also publishes the contents of `dist/` to [fxi.io/minoky](https://fxi.io/minoky/). To redeploy, select **Actions → Deploy Minoky to GitHub Pages → Run workflow** on `main`.
@@ -42,6 +52,7 @@ Operate any visible handle as soon as Minoky stops walking. A grip that would mo
 - **The Taj Mahal** — Drag the ball on the tall mast to raise or lower the mint lift. Minoky can ride on the upper deck or on the underside of its reflection. Line up the middle stop to board or leave. Drag the lantern to aim the ray.
 - **The Cube** — Tap the three graphite ribs on a grip for a quarter turn, or drag them in either direction. Bring a stage upright in front of the terrace. When the gangway extends, tap the opening to enter. Each lit dot above a grip records a seal. Sky displays all five.
 - **Inside a stage** — Tap the red stripe at the entrance to leave. As Minoky reaches the last slab, the same opening reveals the terrace.
+- **Summer** — Move the round grip beside the entrance or turn halfway around and drag the sun. When two shadows join, tap the wall or the next bank. The striped grip extends one flight of stairs while drawing the other back into a stack.
 - **Winter** — Turn the camera until two rust-red edges meet in a fine white line. Tap beyond the join to cross it. The upper handle unfolds the stairs. The submerged handle turns the wheel. Drag either handle or tap it to move one stop at a time.
 
 <details>
@@ -73,9 +84,21 @@ Operate any visible handle as soon as Minoky stops walking. A grip that would mo
 
 1. Wait for the camera to settle after leaving the Taj. The views into the stages appear on the faces of the cube. Climb two flights of 15 steps to the terrace. The arch at the foot of the stairs leads back to the Taj.
 2. Spring faces the terrace at first. Enter, walk onto the round plate and slide the yellow knob to the other end of its slot until the lamp lights. Tap the red stripe to return to the terrace.
-3. Turn the cube to bring Summer, Autumn and Ground to the front in turn. If a stage is sideways or upside down, rotate it until the gangway extends. Set each seal as you did in Spring.
-4. Enter Winter and follow the route below to set its seal.
+3. Bring Autumn and Ground to the front in turn. Rotate each stage until the gangway extends. Set each seal as you did in Spring.
+4. Enter Summer and Winter in turn. Follow the routes below to set their seals.
 5. Bring Sky upright and enter. Each seal lights one lamp above the far door. With all five lit, walk through the door to complete The Cube and return to the start of The Ascent.
+
+**Summer — The Solarium**
+
+Count the five sun stops from **right to left** along the entrance rail in the arrival view. The sun starts at 1. Turn halfway around to drag the sun directly, counting from **left to right** in the sky. The striped grip on the far terrace has three stops, counted from **left to right** in the arrival view. Both grips work remotely.
+
+1. Set the sun to **2**. Cross the first shadow to the small island at the foot of the stairs.
+2. Move the sun to **4**. Follow the fourteen steps on the long wall, then climb the fixed stairs to the raised pool.
+3. Set the sun to **3** and slide the far grip all the way **right**. The far steps slide out one by one. When their shadows meet across the back wall, cross the pool and descend to the next terrace.
+4. Set the sun to **5**. Follow the shadow up and around the corner. Keep going on solid ground to the foot of the last flight.
+5. Set the sun to **1** and the far grip all the way **left**. The pool steps retract and the roof stairs extend. Walk up to the rust disc and tap the lever to light the bulb.
+
+**Back to the theatre** — Descend the last flight before moving the sun. Retrace the bend at **5**, cross the back wall at **3** with the far grip **right**, descend the long flight at **4** and cross the first shadow at **2**. Tap the red stripe at the entrance.
 
 **Winter — The Palace of Mirrors**
 
@@ -95,6 +118,10 @@ Start from the arrival view. Each arrow means a quarter turn of the camera in th
 [Game design](./specs_game_minoky_draft.md)
 
 Local studies, prompts and in-game captures live in `_ref_design/`. Git ignores that directory.
+
+### Spring concept — The returning stream
+
+Explore an impossible water loop around a planted spiral of concrete ramps. A sluice diverts a cascade into an aqueduct. From one camera angle the lower channel meets its own source. Completing the loop turns a wheel, releases a sliding grip and lets the player unfold a stair. Use falling water, wet edges and leaves to reveal the direction of flow. This is a study for a future stage.
 
 ### Baseline for future levels
 
@@ -121,7 +148,11 @@ The Ascent sets the visual and technical baseline. Use concept images to explore
 
 - `src/cube.js` defines the staircase, the six stage orientations, the five seals and the exit condition. The cube has 24 orientations. The gangway connects to a stage only when the cube is at rest and the front stage is upright.
 - `src/gyro.js` projects each grip into the camera view and maps a drag onto its plane of rotation. `src/rubik.js` builds the terrace, cube, gangway and stage scenery. `src/formwork.js` supplies the board marks and grain shared by Winter and the theatre.
+- The Cube caches the arch behind the galleries. Its size stays constant through the climb. On the three water stages, `domeView` frames the scene around the lake or sea. `fitVault` aligns the shell and its reflection on one curved waterline, including during zoom and through the doorway.
 - During the crossing from the Taj, `src/portal.js` keeps the faces opaque. Once the camera reaches the overview, `src/motion.js` fades in the stage previews over 0.6 seconds. Starting The Cube from **Levels** shows the previews immediately.
+- [Plate 12](design/12-the-solarium.webp) shows the five Summer crossings. [summer.js](src/summer.js) projects the two halves of each hidden stair profile onto concrete and checks their alignment. [solarium.js](src/solarium.js) builds the same profiles in the light pass. Minoky keeps her full pose over the water and casts a live shadow onto the walls.
+- [slides.js](src/slides.js) drives the telescoping steps in both scenes. Each tread slides horizontally until it picks up the next one. The visible blocks, their reflections and their casting profiles follow the same grip position through a reversal. In Summer, the two flights extend at opposite ends of the same rail.
+- `src/tide.js` shades the architecture from a light-space depth map. The water shader combines two crossing swells, fine ripples, a reflection of the architecture and a separate view of the submerged steps. The light map changes with the controls. The water reuses cached views while the camera and stage are still.
 - `src/winter.js` defines the three perspective joins, the local gravity changes and the independent stair and wheel controls. `src/toggle.js` builds the lever and bulb on the roof. `src/arcade.js` cuts the two openings along the camera’s line of sight. `src/frost.js` builds the palace and mirrors the moving parts across the ice. Where the path follows a reflection, the reflected mesh serves as the walking surface. `src/tread.js` follows the local floor normal through the curved walls and samples the individual treads under each paw, in either direction.
 
 ### Minoky and rendering
@@ -137,7 +168,7 @@ The Ascent sets the visual and technical baseline. Use concept images to explore
 
 ## Validation
 
-Run `npm test` for the automated checks on navigation, camera alignment, portals, level solutions, paw placement and idle behaviour. The Cube tests cover rotation, access to the stages, the seals, the Winter mirror and the return to The Ascent.
+Run `npm test` for the automated checks on navigation, camera alignment, portals, level solutions, paw placement and idle behaviour. The Cube tests cover rotation, access to the stages, the seals, the Winter mirror, the Summer shadow walks and the return to The Ascent.
 
 For browser tests, install the engines with `npx playwright install chromium webkit`. The runner starts Vite, plays through the game with the touch and keyboard controls and saves screenshots in `.test-results/`.
 
@@ -148,6 +179,9 @@ For browser tests, install the engines with `npx playwright install chromium web
 | `npm run test:browser -- --cloister` | Start in The Cloister and play through the remaining levels. |
 | `npm run test:browser -- --taj` | Start in The Taj Mahal and continue through The Cube. |
 | `npm run test:browser -- --cube --quick` | Start in The Cube, check the return trip to the Taj, visit all six stages and verify completion. |
+| `npm run test:browser -- --cube --winter --quick` | Orbit the palace, cross the ice, set the seal and return through the same opening. |
+| `npm run test:browser -- --cube --summer --quick` | Enter Summer, drag the sun, cross the five shadows and return to the theatre. |
+| `npm run test:browser -- --basin --quick` | Check all four views, both sun controls, the locks and the return crossing. |
 | `npm run test:browser -- webkit --cube --landscape` | Run the Cube route in landscape in WebKit. |
 
 Use `--quick` to speed up animations. Combine `--landscape` with `--cloister`, `--taj` or `--cube` to change the gameplay viewport. An optional browser executable path can follow the engine name.

@@ -1,11 +1,13 @@
+import { buildSummer } from './solarium.js'
 import * as T from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { boardMarks, grain, seeded } from './formwork.js'
+import { createDome, cubeDome } from './dome.js'
+import { boardMarks, seeded, skyMap } from './formwork.js'
 import { abs, max, normalWorld, texture, uv, vec3 } from 'three/tsl'
 import { radius, rise, steps, treadDepth, turn } from './level.js'
 import { caster, hood, drum, opening, panel, plate, section, ring } from './concrete.js'
-import { canvasMap, halo, gripFeedback } from './materials.js'
-import { buildWinter, winterBackdrop } from './frost.js'
+import { halo, gripFeedback } from './materials.js'
+import { buildWinter } from './frost.js'
 import { origin, local, die, lipAt, apron, stages, open, depth, axes, seal, sealed, sealKnob, unlocked } from './cube.js'
 
 // Lit, shaded and upper faces of the theatre stone.
@@ -324,18 +326,18 @@ const ink = ['#343849', '#2a2d3c', '#3d4155']
 const rouge = ['#d04a33', '#96302a', '#e06a4c']
 const themes = {
   spring: { sky: '#dfe9d6', stone: ['#dfe3d2', '#8e9c92', '#f1f3e6'], accent: ['#9fc98a', '#5f8f6a', '#c4e3a8'], second: ['#f0b9c2', '#b97f92', '#fbd6dc'] },
-  summer: { sky: '#f4e2b4', stone: ['#ecd9b0', '#a98a66', '#faeccb'], accent: ['#f0bb2e', '#b98420', '#ffd75a'], second: ['#d9744a', '#9a4a36', '#ec9468'] },
   autumn: { sky: '#e9c8a6', stone: ['#d9c2a6', '#8a6f63', '#ead7bd'], accent: ['#c8562f', '#863526', '#de7748'], second: ['#e0a13a', '#a36f24', '#f2c05c'] },
   sky: { sky: '#8fb0e6', stone: ['#eef2f8', '#9fb2d6', '#ffffff'], accent: ['#ffffff', '#c3d2ee', '#ffffff'], second: ['#4767bd', '#2b4186', '#6b8ada'] },
   ground: { sky: '#3b302c', stone: ['#8d7566', '#4a3c38', '#a48a78'], accent: ['#d98a3c', '#8c5426', '#f0a856'], second: ['#5e4a42', '#352a28', '#74605a'] },
 }
-export const stageSky = (world) => (world === 'winter' ? winterBackdrop() : new T.Color(themes[world].sky))
+export const stageSky = (world) => new T.Color(themes[world].sky)
 
 export function buildStage(root, world, map) {
   // The return threshold belongs to the stage, including the winter hall.
   const stripe = new T.MeshBasicMaterial({ color: 0xe44d34 })
   put(root, new T.BoxGeometry(1.32, 0.022, 0.1), stripe, 0, 0.017, die.front - inset - 0.08)
   if (world === 'winter') return buildWinter(root, map)
+  if (world === 'summer') return buildSummer(root, map)
   root.position.set(...origin)
   const theme = themes[world]
   const air = new T.Color(theme.sky)
@@ -377,14 +379,6 @@ export function buildStage(root, world, map) {
         w = between(0.8, 1.5)
       column(x, d, 0.07, h)
       box(x - w / 2, x + w / 2, h, h + w, d - w / 2, d + w / 2, i % 3 ? accent : second, paint)
-    }
-  }
-  if (world === 'summer') {
-    // A sun on the back wall and an arcade down one side.
-    paint.place(new T.CylinderGeometry(2.7, 2.7, 0.2, 48).rotateX(Math.PI / 2), 0, 5.6, z0 - 17.9, accent)
-    for (let i = 0; i < 6; i++) {
-      stone.place(hood(2.2, 1.4, 2.3, 0.7).rotateY(Math.PI / 2), -5.6, 0, z0 - 2.4 - i * 2.6, s)
-      box(4.6, 5.4, 0, 0.5 + i * 0.5, 2 + i * 2.6, 3.4 + i * 2.6, second, paint)
     }
   }
   if (world === 'autumn') {
@@ -481,20 +475,7 @@ export function buildStage(root, world, map) {
 export function buildVoid(stoneTex) {
   const scene = new T.Scene()
   const random = seeded(9173)
-  const sky = canvasMap(1536, (ctx, size) => {
-    const g = ctx.createLinearGradient(0, 0, 0, size)
-    for (const [y, color] of [[0, '#827f7e'], [0.26, '#bfb9b3'], [0.47, '#e4dfd9'], [0.88, '#939193']])
-      g.addColorStop(y, color)
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, size, size)
-    ctx.fillStyle = '#923a29'
-    ctx.beginPath()
-    ctx.arc(0.32 * size, 0.34 * size, 0.082 * size, 0, Math.PI * 2)
-    ctx.fill()
-    grain(ctx, size, random, [[8, 8, 0.12], [48, 48, 0.05], [1536, 1536, 0.10]])
-  })
-  sky.wrapS = sky.wrapT = T.MirroredRepeatWrapping
-  scene.background = sky
+  const dome = createDome(scene, null, skyMap(), cubeDome)
   scene.fog = new T.Fog(haze, 0, 1)
   const center = new T.Vector3(...origin)
   center.z -= 4
@@ -509,7 +490,7 @@ export function buildVoid(stoneTex) {
       group.rotation.y = a
       const stone = caster(group, stoneTex, { tile: 6.24 })
       const width = radius * 2 * Math.PI / count
-      const top = -0.71 * radius + random(-6, 3)
+      const top = -0.76 * radius + random(-7, 0)
       const height = random(4, 9)
       const depth = random(2.2, 5)
       stone.block(0, top - height - 16, 0, width, 32, depth, deep)
@@ -540,10 +521,7 @@ export function buildVoid(stoneTex) {
     camera.getWorldDirection(axis)
     for (const { group, bearing } of bays) group.visible = bearing.dot(axis) > -bearing.length() * 0.25
     const depth = center.clone().sub(camera.position).dot(axis)
-    const aspect = w / h
-    const crop = Math.min(0.96, 0.98 / aspect)
-    sky.repeat.set(crop * aspect, crop)
-    sky.offset.set(0.32 - 0.23 * sky.repeat.x, 0.66 - 0.76 * crop)
+    dome.update(camera, cubeDome.sun, w, h)
     scene.fog.near = depth + 2
     scene.fog.far = depth + 69
     target.setSize(w, h)

@@ -9,7 +9,10 @@ import { pickPath, location as whereabouts } from './navigation.js'
 import { endingDuration } from './cloister.js'
 import { worlds } from './worlds.js'
 import { cubePoints, levelOf } from './cube.js'
-import { controlMode } from './controls.js'
+import { controlMode, gripRadius } from './controls.js'
+import { domeView, waterDomes, cameraYaw, domeFrame, insideDome, skyDisc, sweep } from './dome.js'
+import { basinSun, sunDrag } from './basin.js'
+import { sunlight, summerDrag } from './summer.js'
 import { coatDepth } from './winter.js'
 import { lightPath } from './taj.js'
 import {
@@ -34,7 +37,8 @@ async function play() {
     alpha: true,
     antialias: true,
   })
-  const [stage, cat] = await Promise.all([createStage(), createCat(), renderer.init()])
+  const basin = new URLSearchParams(location.search).has('basin')
+  const [stage, cat] = await Promise.all([createStage({ basin }), createCat(), renderer.init()])
   renderer.setClearColor(0, 0)
   const dolly = new T.PerspectiveCamera()
   const overview = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 110)
@@ -121,6 +125,8 @@ async function play() {
       right = Math.max(...xs) + 1.96
     let top = Math.max(...ys) + 2.38,
       bottom = Math.min(...ys) - 1.94
+    // Leave a band of sky between the upper face and the arch.
+    if (state.world === 'cube') top += (top - bottom) * 0.14
     if (railFocus > 0) {
       const blend = smooth(railFocus)
       const x = upperTargets.map((p) => p.dot(screenX)),
@@ -131,8 +137,17 @@ async function play() {
       bottom = T.MathUtils.lerp(bottom, Math.min(...y) - 1.67, blend)
     }
     const finale = state.ending ? Math.sin((Math.PI * state.ending) / endingDuration) ** 2 : 0
+    const dome = waterDomes[state.world]
+    if (dome) {
+      // A constant span keeps the rim still throughout the orbit.
+      const { target, span } = domeView(width, height, pitch, dome)
+      left = right = target.dot(screenX)
+      const middle = target.dot(screenY)
+      top = middle + span / 2
+      bottom = middle - span / 2
+    }
     const h = Math.max(top - bottom, ((right - left) * height) / width) / (zoom + 0.72 * finale)
-    const follow = clamp(1 - 1 / zoom + (state.world === 'cube' ? 0 : 0.04) + finale * 0.78)
+    const follow = clamp(1 - 1 / zoom + (dome || state.world === 'cube' ? 0 : 0.04) + finale * 0.78)
     const centerX = T.MathUtils.lerp((left + right) / 2, catPos.dot(screenX), follow)
     const centerY = T.MathUtils.lerp((top + bottom) / 2, catPos.dot(screenY) + 0.76, follow)
     const center = screenX
@@ -166,9 +181,13 @@ async function play() {
       camera.position.copy(center).addScaledVector(eye, distance)
     } else {
       camera = overview
-      camera.far = 180
+      // Keep the near edge of the sea in front of the camera in portrait.
+      const distance = dome
+        ? Math.max(48, (dome.offset.y + dome.pivot.y - center.y + h * screenY.y / 2) / eye.y + 1)
+        : 48
+      camera.far = distance + 132
       px = height / h
-      camera.position.copy(center).addScaledVector(eye, 48)
+      camera.position.copy(center).addScaledVector(eye, distance)
       camera.right = width / px / 2
       camera.left = -camera.right
       camera.top = h / 2
@@ -235,20 +254,45 @@ async function play() {
     }))
   }
 
+  const skyRay = new T.Raycaster()
   function objectAt(x, y) {
     const p = new T.Vector2(x, y)
+    if (state.world === 'summer' || state.world === 'basin') {
+      const { sun } = state.mechanism
+      const summer = state.world === 'summer'
+      const frame = domeFrame(width, height, camera, waterDomes[state.world])
+      const disc = skyDisc((summer ? sunlight : basinSun)(sun), cameraYaw(camera), frame)
+      if (insideDome(frame, x, y) && Math.hypot(x - disc.x, y - disc.y) <= disc.radius) {
+        // The sun can be pulled directly through the open colonnade.
+        // A roof or a stair in front must keep its normal tap behaviour.
+        skyRay.setFromCamera(new T.Vector2(2 * x / width - 1, 1 - 2 * y / height), camera)
+        const hits = skyRay.intersectObject(stage.groups[state.world])
+        if (!hits.some((hit) => !hit.object.material.transparent)) {
+          const control = worlds[state.world].controls.find((c) => c.kind === 'sun')
+          const radians = sweep / (2 * frame.radius)
+          const drag = summer ? summerDrag : sunDrag
+          return { control, measure: (u) => drag(sun, (u - x) * radians) }
+        }
+      }
+    }
+    // On small screens the landing and the nearby grip can share a
+    // fingertip. Keep the closest centre available, even when locked.
+    const landing = waterDomes[state.world]
+      ? Math.min(...Object.values(motion.points).map((at) => project(at).distanceTo(p)))
+      : Infinity
     return (
       handles().find(
         ({ control, knob }) =>
           (!control.views || control.views.includes(state.view)) &&
           (!control.shown || control.shown(state)) &&
-          knob.distanceTo(p) < Math.max(control.reach[0], px * control.reach[1])
+          knob.distanceTo(p) < gripRadius(control, px, landing)
       ) ?? null
     )
   }
 
   // Measure the drag along the slot as it appears on screen.
-  function controlGesture({ control, start, end }, x, y) {
+  function controlGesture({ control, start, end, measure }, x, y) {
+    if (measure) return measure
     if (control.measure) return control.measure({ project, x, y })
     const stroke = end.sub(start)
     const scale = control.range / stroke.lengthSq()
@@ -269,7 +313,7 @@ async function play() {
 
   function settle(index) {
     const remaining = Math.abs(angleFor(index) - angle) / turn
-    const duration = state.world === 'winter' ? clamp(0.8 * remaining, 0.16, 0.8) : 0.32
+    const duration = waterDomes[state.world] ? clamp(0.8 * remaining, 0.16, 0.8) : 0.32
     snap = { index, from: angle, start: time, duration }
     cat.look()
   }
@@ -307,7 +351,14 @@ async function play() {
       const element = objectAt(x, y)
       gesture = { x, y, angle, element }
       if (element) {
-        if (motion.engage(element.control.kind)) gesture.control = controlGesture(element, x, y)
+        if (motion.engage(element.control.kind)) {
+          // A single detent can be shorter than the usual tap tolerance on a phone.
+          gesture.slop =
+            waterDomes[state.world] && element.start
+              ? clamp((0.6 * element.start.distanceTo(element.end)) / element.control.range, 3, 7)
+              : 7
+          gesture.control = controlGesture(element, x, y)
+        }
         return
       }
       pauseTimer = setTimeout(() => {
@@ -329,7 +380,7 @@ async function play() {
       return
     }
     if (gesture.control) {
-      if (Math.hypot(x - gesture.x, y - gesture.y) > 7) gesture.drag = true
+      if (Math.hypot(x - gesture.x, y - gesture.y) > gesture.slop) gesture.drag = true
       motion.drag(gesture.control(x, y))
       return
     }
@@ -345,7 +396,7 @@ async function play() {
     if (gesture.control) {
       const { control } = gesture.element
       const tapped = e.type === 'pointerup' && !gesture.drag &&
-        Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) <= 7
+        Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) <= gesture.slop
       if (e.type === 'pointerup') motion.drag(gesture.control(e.clientX, e.clientY))
       motion.release(e.type !== 'pointerup', tapped && control.tapStep && (control.step ?? 1))
     } else if (!gesture.element) {
@@ -473,7 +524,7 @@ async function play() {
       }
     }
     const before = state.world
-    const yaw = angle
+    const yaw = angle + (worlds[state.world].camera?.offset ?? 0)
     const completed = state.completed
     motion.update(dt, time, yaw)
     if (!completed && state.completed) menu.finish()
@@ -497,7 +548,7 @@ async function play() {
     const { dataset } = mist.parentElement
     if (dataset.scene !== level) dataset.scene = level
     if (dataset.stage !== world) dataset.stage = world
-    sound.ambience(level, time)
+    sound.ambience(level === 'basin' ? 'cube' : level, time)
   }
 
   if (import.meta.env.DEV && location.search.includes('test')) {
@@ -531,6 +582,7 @@ async function play() {
       ),
     })
   }
+  if (basin) menu.launch('basin', false)
   render(previous)
 }
 

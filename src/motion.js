@@ -1,3 +1,5 @@
+import { basinControls, bridgeJoined } from './basin.js'
+import { initialSummer, summerControls, crossings, aligned } from './summer.js'
 import { clamp, smooth, steps, turn, viewFor } from './level.js'
 import { makeTrack, flatPose, settle } from './gait.js'
 import { initialCloister, endingDuration } from './cloister.js'
@@ -16,6 +18,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
     ...initialTaj(),
     ...initialCube(),
     ...initialWinter(),
+    ...initialSummer(),
     ...(level === 'taj' ? { crank: 2 } : {}),
     ...(level === 'cube' ? { crank: 2, lamp: 2 } : {}),
   }
@@ -125,6 +128,29 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       },
     }
   }
+  const basin = level === 'basin'
+  for (const { kind, range } of basin ? basinControls : summerControls) {
+    if (kind !== 'sun' && kind !== 'shutter') continue
+    let direction = 1
+    drives[kind] = {
+      ...stop(kind, {}, range),
+      world: basin ? 'basin' : 'summer',
+      glide: kind === 'sun' ? 0.82 : 1.08,
+      teeth: kind === 'sun' ? 4 : 2,
+      step: () => direction,
+      settle(end) {
+        if (end === 0 || end === range) direction = end === 0 ? 1 : -1
+      },
+      latch(end) {
+        const pitch = 196 * 2 ** (end / 5)
+        const joined = basin
+          ? bridgeJoined(mechanism)
+          : crossings.some((c) => (kind === 'sun' || c.shutter !== undefined) && aligned(c, mechanism))
+        if (joined) sound.chord([pitch, pitch * 1.5, pitch * 2])
+        else sound.note(pitch, 0.24)
+      },
+    }
+  }
   // Each grip turns the die a quarter at a time about one of its axes. The
   // turn in progress is kept apart from the orientation it is added to.
   axes.forEach((kind, i) => {
@@ -149,7 +175,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
   // on the plate in front of it. The fifth one rings the whole chord.
   sealed.forEach((world, i) => {
     const key = seal(world)
-    const toggle = world === 'winter'
+    const toggle = world === 'winter' || world === 'summer'
     drives[key] = {
       world,
       get: () => mechanism[key],
@@ -212,7 +238,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       const time = d.glide ? Math.max(0.16, d.glide * Math.abs(end - start)) : 0.16
       animate(time, (t) => {
         const value = start + (end - start) * t
-        if (d.world === 'winter') advance(d, value)
+        if (d.world === 'winter' || d.world === 'summer' || d.world === 'basin') advance(d, value)
         else d.set(value)
       }, latch)
     }
@@ -306,6 +332,7 @@ export function createMotion(cat, stage, sound, level = 'ascent') {
       state.node = null
       state.rest = goal
     }
+    if (basin && state.node === 'disc') sound.chord([196, 294, 392, 493.88, 587.33])
     checkGoal()
   }
   function update(dt, time, angle) {

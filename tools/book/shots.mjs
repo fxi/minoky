@@ -11,12 +11,44 @@ const rim = (fraction, reverse = false) => winter('rim', 4.8, 1, {
   centre: 'rim', path: reverse ? ['rim', 'wheel'] : ['wheel', 'rim'], fraction, mechanism: dock,
 })
 const ice = (fraction, view) => winter('shaft', 5.5, view, { centre: ['shaft', 'ice', view === 0 ? 0.5 : 0.85], shift: [0, 0, 0], path: ['shaft', 'ice'], fraction })
-const tower = (view) => cube('summit', 16, view, { face: 'winter', centre: 'stage0', shift: [0, 1.1, -2] })
-const palace = (view) => winter('court', 26, view, { centre: ['quay', 'vault'], shift: [-3, 1, -1], mechanism: dock })
+const tower = (view) => cube('summit', 20.2, view, { face: 'winter', centre: 'stage0', shift: [0, 2.8, -2] })
+const palace = (view) => winter('court', null, view, { mechanism: dock })
 const switchWall = (seal_winter) => winter('centre', 5.1, 0, { sit: 1, shift: [0, 1, -0.25], mechanism: { ...dock, seal_winter } })
 const lift = (span) => taj('mirrorLiftE', 11.8, 1, { centre: ['mirrorLiftE', 'liftE'], mechanism: { span } })
 
+const bath = scene('summer')
+const summerView = (view,sun,shutter=1) => bath('boards', null, view, {mechanism:{sun,shutter}})
+const backWall = shutter=>bath('west',10,0,{
+  centre:['west','east'],yaw:-0.07,shift:[0,1,-0.7],mechanism:{sun:2,shutter},
+  ...(shutter===2 ? {path:['west','east'],fraction:0.47}:{}),
+})
+const shadowStair=view=>bath('foot',10,view,{
+  yaw:view===0?1.04:undefined,centre:['foot','loggia'],path:['foot','loggia'],fraction:0.48,mechanism:{sun:3},
+})
+const basin = scene('basin')
+const court = (sun, shutter = 2) => basin('start', null, 0, { mechanism: { sun, shutter }, sit: 1 })
+const noon = { sun: 2, shutter: 2 }
+const panorama = (view, sun = 2) => basin('start', null, view, { mechanism: { sun, shutter: 2 } })
 export const shots = {
+  morning:court(0), early:court(1), noon:court(2), late:court(3), evening:court(4), low:court(2,1),
+  paws:basin('lip', 7.2,0,{centre:['lip','crest'],path:['lip','crest'],fraction:0.57,mechanism:noon}),
+  air:basin('crest',9.6,0,{centre:['crest','summit'],path:['crest','summit'],fraction:0.52,mechanism:noon}),
+  rack:basin('start',5.6,0,{centre:'edge',shift:[0.86,0,0],yaw:0.5,mechanism:{sun:2,shutter:1}}),
+  lee:basin('edge',8,0,{centre:['edge','bank'],mechanism:noon}),
+  basinBack: panorama(2), eastSky: panorama(1), westSky: panorama(3),
+  sunrise: panorama(2, 0), sunset: panorama(2, 4),
+  moonrise: basin('crest', null, 0, {
+    mechanism: noon,
+    path: ['lip','crest'], fraction: 0.57,
+  }),
+
+  pool0: summerView(0, 0), pool1: summerView(1, 1), pool2: summerView(2, 2, 2), pool3: summerView(3, 3),
+  climbSun: shadowStair(0), hidden: shadowStair(2),
+  splitSun: backWall(1), eastBank: backWall(2),
+  highTide: bath('boards', 13, 0, { shift: [-1.35, 1.4, -0.8], mechanism: { sun: 1 }, sit: 1 }),
+  inner: bath('corner', 7, 0, { path: ['crest', 'garden'], fraction: 0.15, mechanism: { sun: 4 } }),
+  crestSun: bath('last', 12, 3, { centre: ['last', 'roof'], path: ['last', 'roof'], fraction: 0.56,
+    mechanism: { sun: 0, shutter: 0 } }),
   scale: winter('centre', 6.9, 1, { shift: [0, 0.52, 0], sit: 1, mechanism: dock }),
   graphite: cube('summit', 3.2, 0, { centre: 'stage0', shift: [2.74, 2.2, 0], face: 'winter' }),
   quay: cube('middle', 14, 1, { centre: 'middle', shift: [0, -1.2, -0.4] }),
@@ -39,7 +71,7 @@ export const shots = {
   ...Object.fromEntries(['winter','summer','spring','autumn','sky','ground'].map(face => [
     face, cube('summit', 2.65, 0, { centre: 'stage0', shift: [2.03, 5.1, 0], yaw: 0.23, face }),
   ])),
-  winterCity: palace(0), reverse: palace(2),
+  winterCity: palace(0), iceSky: palace(1), reverse: palace(2),
   oculus: winter('wheel', 11, 0, { centre: ['wheel','rim'], mechanism: dock }),
   iceEdge: winter('edge', 9, 0, { centre: ['edge','below'], mechanism: dock }),
   stair: winter('high', 10.5, 3, { centre: ['court', 'spur'], mechanism: { stair: 2.67, dial: 1 } }),
@@ -57,6 +89,6 @@ export const shots = {
     path: ['left','summit'], fraction: 0.56, rest: true }),
   carrier: taj('liftE', 6.2, 0, { mechanism: { span: 1.47, lamp: 1 } }),
   angle1: tower(1), angle2: tower(2), angle3: tower(3),
-  phone: cube('middle', 40, 0, { centre: ['middle','stage0'], shift: [0, 0, -2], face: 'winter', portrait: true }),
-  vista: cube('middle', 25.6, 0, { centre: ['middle','stage0'], shift: [0, -0.8, -2], face: 'winter' }),
+  phone: cube('middle', 54, 0, { centre: ['middle','stage0'], shift: [0, 1.25, -2], face: 'winter', portrait: true }),
+  vista: cube('middle', 34, 0, { centre: ['middle','stage0'], shift: [0, 1.65, -2], face: 'winter' }),
 }

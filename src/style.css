@@ -61,6 +61,10 @@ canvas {
   background: #fff1c6;
   box-shadow: 0 0 5px #ffd69799;
 }
+#world:is([data-stage='summer'], [data-stage='basin']) #mist {
+  background: linear-gradient(transparent 79%, #08345742), radial-gradient(ellipse, transparent 58%, #80553216);
+}
+#world:is([data-stage='summer'], [data-stage='basin']) #motes { display: none }
 /* The corners of the frozen lake fall into charcoal. */
 #world[data-scene='cube'][data-stage='winter'] #mist {
   background: linear-gradient(transparent 72%, #211e2124 90%, #110f1099 104%),

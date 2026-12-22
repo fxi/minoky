@@ -25,4 +25,7 @@ Open [the illustrated index](design/README.md) and inspect the full-size WebP pl
 - Start with 01 for scale and materials. Use 02–04 for The Ascent, The Cloister and The Taj Mahal.
 - Read 05 before changing Cube's approach, grips, lintels or portals. Use 06–07 for Winter's massing, ice and stair sequence.
 - Check 08 for impossible joins, 09 for local transparency and reflections, 10 for control states and 11 for camera framing. Test the return journey as well as the approach.
+- Read 12 for Summer. Check both sun controls, the hidden profiles, the live paw shadows at the bend and the submerged steps. Keep Minoky in full volume.
+- Use 13 for the separate Summer study at `?basin`. Match the live paw shadows to the invisible treads and keep both controls locked over the water. In both scenes, slide each tread out of a visible stack. Keep it attached through reversal and avoid pivoting bars or appearing steps.
+- Check 14 for the painted half dome. Turn through all four views. Keep the arch fixed behind the galleries during the Cube climb. In Winter, Summer and Basin, check the rim against its reflection at both zoom limits. Only Summer and Basin have sun controls and a glint.
 - When a change affects a pictured technique, update the shot and caption in [tools/book](tools/book/), then regenerate the relevant plates with `npm run design:book -- 08 09` or the full book with `npm run design:book`. Inspect the pointers, thumbnails and code links. Keep the archived comparison in `design/reference/` intact.

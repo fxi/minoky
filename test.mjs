@@ -3,6 +3,11 @@ import { createServer } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import * as C from './src/cube.js'
+import { sunlight } from './src/summer.js'
+import { basinSun } from './src/basin.js'
+import { domeFrame, skyDisc, summerDome } from './src/dome.js'
+import { worlds } from './src/worlds.js'
+import { angleFor } from './src/level.js'
 import { lakeHeight } from './src/winter.js'
 
 await mkdir('.test-results', { recursive: true })
@@ -11,10 +16,12 @@ await vite.listen()
 const [engine = 'chromium', executablePath] = process.argv
   .slice(2)
   .filter((arg) => !arg.startsWith('--'))
+const basin = process.argv.includes('--basin')
 const landscape = process.argv.includes('--landscape')
+const season = ['winter', 'summer'].find((id) => process.argv.includes('--' + id))
 const prefix = engine + (landscape ? '-wide' : '')
 let browser
-try {
+async function play() {
   browser = await { chromium, webkit }[engine].launch({ executablePath })
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -51,7 +58,7 @@ try {
         })
     })
   }
-  await page.goto(vite.resolvedUrls.local[0] + '?test')
+  await page.goto(vite.resolvedUrls.local[0] + (basin ? '?test&basin' : '?test'))
   await page.waitForFunction(() => window.minoky || !document.querySelector('#error').hidden)
   // Sample every rendered frame, including those between Playwright actions.
   await page.evaluate(() => {
@@ -298,12 +305,67 @@ try {
       }
       assert.equal((await status()).view, view)
     }
+    const go = async (node) => {
+      await click(node)
+      await idle()
+      assert.equal((await status()).node, node, 'walk to ' + node)
+    }
+    const summerWalk = async () => {
+      const seal = C.seal('summer')
+      await shot('summer-arrival')
+      assert.equal((await status()).handles[seal], undefined)
+      const { width, height } = page.viewportSize()
+      await turn(2)
+      await shot('summer-sky')
+      const frame = domeFrame(width, height, null, summerDome)
+      const rear = angleFor(2) + worlds.summer.camera.offset
+      const a = skyDisc(sunlight(0), rear, frame)
+      const b = skyDisc(sunlight(1), rear, frame)
+      await page.mouse.move(a.x, a.y - a.radius * 0.6)
+      await page.mouse.down()
+      await page.mouse.move(b.x, b.y - b.radius * 0.6, { steps: 10 })
+      await page.mouse.up()
+      await idle()
+      assert.equal((await status()).mechanism.sun, 1)
+      await turn(0)
+      await go('foot')
+      await slide('sun', 3)
+      await shot('summer-stairs')
+      await go('west')
+      await slide('sun', 2)
+      await slide('shutter', 0)
+      await slide('shutter', 1)
+      await slide('shutter', 2)
+      await shot('summer-slides')
+      await go('westPeak')
+      for (const key of ['sun', 'shutter']) assert.equal((await status()).handles[key].mode, 'locked')
+      await shot('summer-pool')
+      await go('elbow')
+      await slide('sun', 4)
+      await go('corner')
+      assert.equal((await status()).handles.sun.mode, 'locked')
+      await shot('summer-corner')
+      await go('last')
+      await slide('sun', 0)
+      await slide('shutter', 0)
+      await go('centre')
+      await page.touchscreen.tap(...(await status()).handles[seal].knob)
+      await idle()
+      assert.equal((await status()).mechanism[seal], 1)
+      await shot('summer-sealed')
+      await go('last')
+      await slide('sun', 4)
+      await go('elbow')
+      await slide('sun', 2)
+      await slide('shutter', 2)
+      await go('west')
+      await slide('sun', 3)
+      await go('foot')
+      await slide('sun', 1)
+      await go('boards')
+      await leave()
+    }
     const winterWalk = async () => {
-      const go = async (node) => {
-        await click(node)
-        await idle()
-        assert.equal((await status()).node, node, 'walk to ' + node)
-      }
       const join = async (view, a, b) => {
         await turn(view)
         await aligned(a, b)
@@ -320,6 +382,18 @@ try {
       }
       for (const key of ['stair', 'dial']) assert.equal((await status()).handles[key].mode, 'free')
       await shot('winter-arrival')
+      if (direct === 'cube') {
+        const { width, height } = page.viewportSize()
+        for (const view of [1, 2, 3, 0]) {
+          await turn(view)
+          const { handles } = await status()
+          for (const key of ['stair', 'dial']) {
+            for (const [x, y] of [handles[key].start, handles[key].end])
+              assert.ok(x > 0 && x < width && y > 0 && y < height, key + ' stays in view')
+          }
+          if (view) await shot('winter-dome-' + view)
+        }
+      }
       await go('quay')
       await join(2, 'quay', 'balcony')
       await go('middle')
@@ -392,6 +466,14 @@ try {
       await shot('winter-home')
       await leave()
     }
+    if (season) {
+      await go('apron')
+      await bring(season)
+      await enter(season)
+      if (season === 'winter') await winterWalk()
+      else await summerWalk()
+      return
+    }
     // A tap on a grip turns the die too. Orbit by hand and back.
     await page.touchscreen.tap(...(await status()).handles.tip.knob)
     await idle()
@@ -441,6 +523,10 @@ try {
     for (const world of C.sealed) {
       await bring(world)
       await enter(world)
+      if (world === 'summer') {
+        await summerWalk()
+        continue
+      }
       if (world === 'winter') {
         await winterWalk()
         if (direct === 'cube') {
@@ -469,6 +555,102 @@ try {
     assert.equal(await page.evaluate(() => localStorage.getItem('minoky.cube')), 'yes')
     await shot('cube-home')
   }
+
+  async function basinWalk() {
+    if (landscape) await page.setViewportSize({ width: 1194, height: 672 })
+    await screen('playing')
+    await page.evaluate(() => (window.fast = true))
+    await shot('basin-start')
+    const { width, height } = page.viewportSize()
+    await page.mouse.move(width / 2, height / 2)
+    await page.mouse.wheel(0, 250)
+    await page.waitForFunction(() => window.minoky().zoom < 0.9)
+    await shot('basin-wide')
+    await page.mouse.wheel(0, -800)
+    await page.waitForFunction(() => window.minoky().zoom > 1.7)
+    await shot('basin-close')
+    await page.keyboard.press('0')
+    await page.waitForFunction(() => window.minoky().zoom === 1)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+    const go = async (node) => {
+      await click(node)
+      await idle()
+      assert.equal((await status()).node, node, 'walk to ' + node)
+    }
+    await go('lip')
+    await click('disc')
+    await idle()
+    assert.equal((await status()).node, 'lip')
+    assert.equal((await status()).mechanism.shutter, 1)
+    await slide('shutter', 2)
+    await shot('basin-open')
+    const turn = async (view) => {
+      await page.keyboard.press('ArrowRight')
+      await idle()
+      assert.equal((await status()).view, view)
+    }
+    // A swipe on the moon should orbit, including the old solar target.
+    const frame = domeFrame(width, height)
+    const x = frame.x + frame.radius * 0.55, y = frame.y - frame.radius * 0.58
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + Math.min(width * 0.46, 310) * 0.75, y, { steps: 6 })
+    await page.mouse.up()
+    await idle()
+    assert.equal((await status()).view, 1)
+    assert.equal((await status()).mechanism.sun, 0)
+    await shot('basin-side')
+    await turn(2)
+    await shot('basin-dawn')
+    const yaw = angleFor(2) + worlds.basin.camera.offset
+    const a = skyDisc(basinSun(0), yaw, frame)
+    const b = skyDisc(basinSun(2), yaw, frame)
+    await page.mouse.move(a.x, a.y)
+    await page.mouse.down()
+    await page.mouse.move(b.x, b.y, { steps: 12 })
+    await page.mouse.up()
+    await idle()
+    assert.equal((await status()).mechanism.sun, 2)
+    await shot('basin-sun')
+    await turn(3)
+    await shot('basin-west')
+    await turn(0)
+    await shot('basin-noon')
+    const { lip, crest } = (await status()).targets
+    await page.touchscreen.tap(...lip.map((v, i) => (v + crest[i]) / 2))
+    await idle()
+    assert.equal((await status()).rest?.air, true)
+    await shot('basin-cross')
+    await go('crest')
+    for (const key of ['sun', 'shutter']) {
+      const { knob, mode } = (await status()).handles[key]
+      assert.equal(mode, 'locked')
+      await page.touchscreen.tap(...knob)
+      await idle()
+      assert.equal((await status()).mechanism[key], 2)
+    }
+    await turn(1)
+    await turn(2)
+    await page.touchscreen.tap(b.x, b.y)
+    await idle()
+    assert.equal((await status()).mechanism.sun, 2)
+    await turn(3)
+    await turn(0)
+    await go('disc')
+    await shot('basin-east')
+    await slide('shutter', 0)
+    await slide('sun', 4)
+    await shot('basin-retracted')
+    await slide('shutter', 2)
+    await slide('sun', 2)
+    await go('summit')
+    await go('start')
+    assert.equal(await page.evaluate(() => localStorage.getItem('minoky.cube')), null)
+    assert.deepEqual(errors, [])
+    console.log('Pass — basin in', engine, (await status()).backend)
+  }
+
+  if (basin) return basinWalk()
 
   // 1. Streamlined title screen
   await screen('home')
@@ -525,7 +707,8 @@ try {
     if (direct !== 'cube') await tajWalk()
     await cubeWalk()
     assert.deepEqual(errors, [])
-    console.log('Pass — title, credits, pause switch, then from ' + direct + ' up The Cube to The Ascent')
+    if (season) console.log('Pass — ' + season + ' round trip')
+    else console.log('Pass — title, credits, pause switch, then from ' + direct + ' up The Cube to The Ascent')
   } else {
     // Play Scene 1 through the live portal into The Cloister
     await page.evaluate(() => (window.fast = true))
@@ -554,6 +737,10 @@ try {
     assert.deepEqual(errors, [])
     console.log('Pass — full route: title, credits, Ascent, Cloister, The Taj Mahal and The Cube back to The Ascent')
   }
+}
+
+try {
+  await play()
 } finally {
   await browser?.close()
   await vite.close()

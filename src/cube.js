@@ -1,5 +1,5 @@
 import { tajPoints } from './taj.js'
-import { flight, radius, rise, steps, turn } from './level.js'
+import { clamp, smooth, flight, radius, rise, steps, turn } from './level.js'
 
 // The Cube is a theatre with six stages. A concrete die hangs in front of
 // the quay. Each of its faces is the proscenium of a stage that is larger
@@ -124,6 +124,25 @@ export const stagePoints = (world) => ({
   centre: inside(depth.centre),
   ...(world === 'sky' ? { exit: inside(depth.far) } : {}),
 })
+// Wall switches in the full stages have a recessed pressure plate. Orient
+// the pick point along the wall normal as the arm crosses the contact.
+export const sealPlate = { radius: 0.72, height: depth => 0.006 + 0.05 * depth }
+export function sealLever([x, y, z], [nx, nz]) {
+  return {
+    pivot: [0, 1.02, 0.25],
+    length: 0.69,
+    angle(v) {
+      const contact = smooth(clamp((v - 0.38) / 0.24))
+      return (0.5 - 0.7 * v - 0.3 * contact) * 1.66
+    },
+    at(v) {
+      const angle = this.angle(v)
+      const reach = this.pivot[2] + this.length * Math.cos(angle)
+      return [x + nx * reach, y + this.pivot[1] - this.length * Math.sin(angle), z + nz * reach]
+    },
+  }
+}
+
 // The seal is a knob in a slot at the back of the plate in the centre.
 export const sealKnob = (value) => cubePoint([-0.45 + 0.9 * value, die.sill + 0.78, die.front - depth.seal - 0.17])
 export function stageEdges(world, mechanism) {

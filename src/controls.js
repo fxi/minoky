@@ -1,19 +1,31 @@
+import { basinLock } from './basin.js'
 import { canTurnCrank } from './cloister.js'
 import { liftFace } from './taj.js'
 
-// The departure node remains set until the end of a walk. Winter's
+// The departure node remains set until the end of a walk. A
 // pressure plate must spring back as soon as Minoky steps off it.
 export const onSealPlate = ({ rest, node, world, walking }) =>
-  !rest && node === 'centre' && !(world === 'winter' && walking)
+  !rest && node === 'centre' && !((world === 'winter' || world === 'summer') && walking)
+
+// Where a fingertip covers both the grip and a landing, the closer centre wins.
+export const gripRadius = (control, px, nearestLanding = Infinity) =>
+  Math.min(nearestLanding, Math.max(control.reach[0], px * control.reach[1]))
 
 // Surface ownership is independent of the camera and the distance to the
 // handle. The moving path can be occupied at a named end or between nodes.
 export function controlMode(state, kind) {
   const { node, rest } = state
+  if (state.world === 'basin') return basinLock(state, kind) ? 'locked' : 'free'
   if (kind.startsWith('seal_')) return onSealPlate(state) ? 'free' : 'locked'
   if (kind === 'span') return liftFace(state) ? 'carrier' : 'free'
   if (kind === 'slider' && rest?.folding) return 'locked'
   if (kind === 'crank' && !canTurnCrank(rest)) return 'locked'
+  if (state.world === 'summer') {
+    const onPool = node === 'westPeak' || node === 'eastPeak'
+    if (kind === 'sun' && (rest?.shadow || onPool || node === 'crest' || node === 'corner')) return 'locked'
+    const onSteps = node === 'eastLip' || node === 'roofLip' || rest?.rack !== undefined
+    if (kind === 'shutter' && (onPool || onSteps || rest?.shadow?.shutter !== undefined)) return 'locked'
+  }
   if (state.world === 'winter') {
     if (node === 'rim' || node === 'spur') return 'locked'
     if (kind === 'dial' && (rest?.bridge || node === 'wheel')) return 'locked'

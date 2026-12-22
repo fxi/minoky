@@ -5,7 +5,8 @@ import { angleFor, findPath } from '../src/level.js'
 import { location, pickPath } from '../src/navigation.js'
 import { makeFrameTrack } from '../src/tread.js'
 import { followThrough } from '../src/portal.js'
-import { controlMode } from '../src/controls.js'
+import { controlMode, gripRadius } from '../src/controls.js'
+import { domeView, winterDome } from '../src/dome.js'
 import { createMotion } from '../src/motion.js'
 import { worlds } from '../src/worlds.js'
 import { arcade, wallAngle, wallOrigin, windows } from '../src/arcade.js'
@@ -259,8 +260,10 @@ test('every reachable landing and detent admits a return to the sill', () => {
   assert.equal(safe.size, previous.size)
 })
 
+const phoneScale = 640 / domeView(320, 640, worlds.winter.camera.elevation, winterDome).span
+
 test('the solution and the return can be tapped at phone and desktop scale', () => {
-  for (const px of [10, 18, 35]) {
+  for (const px of [0.86 * phoneScale, phoneScale, 10, 18, 35]) {
     const state = { world: 'winter', node: 'boards', mechanism: { stair: 1, dial: 0 } }
     for (const [view, node] of [...solution, ...home]) {
       if (typeof view === 'string') {
@@ -288,15 +291,15 @@ test('even locked grips leave the outbound and return taps clear on a narrow scr
       continue
     }
     state.view = view
-    const unit = projection(view, 1)
-    const xs = worlds.winter.frame.map((p) => unit(p).x)
-    const px = 320 / (Math.max(...xs) - Math.min(...xs) + 4)
+    const px = 0.86 * phoneScale
     const project = projection(view, px)
     for (const control of winterControls) {
       if (!control.shown(state)) continue
       const knob = project(control.at(control.value(state)))
-      const radius = Math.max(control.reach[0], px * control.reach[1])
-      assert.ok(knob.distanceTo(project(points[target])) > radius + 1,
+      // Allow for a tap a couple of pixels off centre on either target.
+      const gap = knob.distanceTo(project(points[target]))
+      assert.ok(2 < gripRadius(control, px, gap - 2))
+      assert.ok(gap - 2 > gripRadius(control, px, 2),
         control.kind + ' intercepts a tap on ' + target + ' from ' + state.node)
     }
     state.node = target
@@ -305,14 +308,13 @@ test('even locked grips leave the outbound and return taps clear on a narrow scr
 
 test('the entire return stripe clears every lower grip stop on a zoomed-out phone', () => {
   const dial = winterControls.find((control) => control.kind === 'dial')
-  const unit = projection(0, 1)
-  const xs = worlds.winter.frame.map((p) => unit(p).x)
-  const px = 0.86 * 320 / (Math.max(...xs) - Math.min(...xs) + 4)
+  const px = 0.86 * phoneScale
   const screen = projection(0, px)
   for (const stop of [0, 1, 2]) {
     for (const x of [-0.66, 0, 0.66]) {
       const stripe = screen(stagePoint(x, 0, 0.08))
-      assert.ok(stripe.distanceTo(screen(dial.at(stop))) > dial.reach[0] + 1)
+      const toSill = stripe.distanceTo(screen(points.sill))
+      assert.ok(stripe.distanceTo(screen(dial.at(stop))) > gripRadius(dial, px, toSill) + 1)
     }
   }
 })

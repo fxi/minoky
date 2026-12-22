@@ -80,12 +80,15 @@ try {
   const snap = (shot, w, h, measure) => page.evaluate(args => window.capture(...args), [shot, w, h, measure])
   if (flags.includes('--measure')) {
     for (const [world, node, span] of [
-      ['ascent','left',13], ['cloister','wallTop',14], ['taj','quay',20], ['cube','summit',14], ['winter','shaft',9],
+      ['ascent','left',13], ['cloister','wallTop',14], ['taj','quay',20], ['cube','summit',14], ['winter','shaft',9], ['summer','boards',29],
     ]) console.log(world, await snap({ world, node, span }, 1194, 672, true))
   } else if (flags.includes('--proof')) {
     const dir = '.test-results/book'
     await mkdir(dir, { recursive: true })
     for (const [name, shot] of Object.entries(shots)) {
+      if (flags.includes('--basin') && shot.world !== 'basin') continue
+      if (flags.includes('--theatre') && !['winter', 'cube'].includes(shot.world)) continue
+      if (flags.includes('--summer') && shot.world !== 'summer') continue
       if (!shot.file) await writeFile(dir + '/' + name + '.webp', decode(await snap(shot, 900, 660)))
     }
   } else {

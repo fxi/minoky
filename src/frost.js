@@ -2,8 +2,9 @@ import { createOcclusion } from './occlusion.js'
 import * as T from 'three/webgpu'
 import { buildToggle } from './toggle.js'
 import { arcade, wallAngle, wallOrigin } from './arcade.js'
-import { boardMarks, grain, seeded } from './formwork.js'
-import { cameraViewMatrix, materialColor, positionWorld, positionView, screenUV, smoothstep, uniform, vec4 } from 'three/tsl'
+import { createDome, localCamera, winterDome } from './dome.js'
+import { boardMarks, grain, seeded, skyMap } from './formwork.js'
+import { cameraViewMatrix, materialColor, positionWorld, positionView, smoothstep, uniform, vec4 } from 'three/tsl'
 import { caster, drum, ring, plate } from './concrete.js'
 import { canvasMap, halo, glowMap, gripFeedback } from './materials.js'
 import { origin, die } from './cube.js'
@@ -24,33 +25,7 @@ const black = ['#322e2e', '#131215', '#262527']
 const front = die.front
 const local = (p) => p.map((v, i) => v - origin[i])
 
-export function winterBackdrop() {
-  const random = seeded(401)
-  const sky = canvasMap(1536, (ctx, size) => {
-    const gradient = ctx.createLinearGradient(0, 0, 0, size)
-    for (const [y, color] of [[0, '#92857e'], [0.32, '#d1c8c0'], [0.47, '#f4ebe1'], [0.56, '#918883'], [0.66, '#3c3839'], [1, '#211e21']])
-      gradient.addColorStop(y, color)
-    ctx.fillStyle = gradient
-    ctx.fillRect(0, 0, size, size)
-    ctx.fillStyle = '#921f0b'
-    ctx.beginPath()
-    ctx.arc(size * 0.36, size * 0.32, size * 0.069, 0, Math.PI * 2)
-    ctx.fill()
-    grain(ctx, size, random, [[12, 12, 0.09], [64, 64, 0.06], [1470, 1470, 0.085]])
-  })
-  sky.wrapS = sky.wrapT = T.MirroredRepeatWrapping
-  // Crop around the sun, keeping the disc round on either screen orientation.
-  return (_renderer, _eye, _view, size) => {
-    const aspect = size.x / size.y
-    const h = Math.min(0.98, 0.71 / Math.sqrt(aspect), 1.04 / aspect)
-    sky.repeat.set(h * aspect, h)
-    const x = 0.5 - Math.min(0.276, 0.345 / aspect, 0.52 * aspect)
-    sky.offset.set(0.36 - sky.repeat.x * x, 0.68 - h * (0.5 + 0.29 * Math.min(1, aspect)))
-    return sky
-  }
-}
-
-function surface(root, distance) {
+function surface(root, distance, shore) {
   const random = seeded(271)
   const map = canvasMap(2048, (ctx, size) => {
     const wash = ctx.createRadialGradient(1024, 1024, 260, 1024, 1024, 1000)
@@ -78,12 +53,12 @@ function surface(root, distance) {
       ctx.stroke()
     }
   })
-  const sheet = new T.Mesh(new T.PlaneGeometry(65, 65), new T.MeshBasicNodeMaterial({
+  // The shore mask and the ice need the same hall-local coordinates.
+  const ice = new T.PlaneGeometry(65, 65).rotateX(-Math.PI / 2).translate(...winterDome.pivot.toArray())
+  const sheet = new T.Mesh(ice, new T.MeshBasicNodeMaterial({
     map, transparent: true, depthWrite: false, side: T.DoubleSide,
   }))
-  sheet.material.opacityNode = smoothstep(0.48, 1.4, distance).mul(0.85).add(0.15).mul(smoothstep(0.44, 0.72, screenUV.y))
-  sheet.rotation.x = -Math.PI / 2
-  sheet.position.set(1, lake, front - 11)
+  sheet.material.opacityNode = smoothstep(0.48, 1.4, distance).mul(0.85).add(0.15).mul(smoothstep(0, 0.2, shore))
   sheet.renderOrder = 2
   root.add(sheet)
 }
@@ -153,7 +128,6 @@ export function buildWinter(root, map) {
   const focus = uniform(new T.Vector3())
   const offset = positionView.sub(cameraViewMatrix.mul(vec4(focus, 1)).xyz)
   const distance = offset.xy.length()
-  surface(root, distance)
   const shade = (color, v, n, palette, x, y, z) => {
     const low = T.MathUtils.smoothstep(y + v.y, lake - 0.5, 4.5)
     const sun = T.MathUtils.smoothstep(front - z - v.z - v.x - x, -4, 28)
@@ -470,6 +444,11 @@ export function buildWinter(root, map) {
     reflection, focus, close: new Set([glass.material, lower.material, tongue.material]),
     reflectedColor: materialColor.mul(vec4(fade, fade, fade, 1)),
   })
+  // Add the sky after glazing the masonry. Neither half of the arch
+  // belongs in the local transparency pass around Minoky.
+  const dome = createDome(root, reflection, skyMap(), winterDome)
+  surface(root, distance, dome.distance)
+  const inHall = localCamera(root)
   const scatter = new T.Sprite(new T.SpriteMaterial({
     map: glowMap, color: 0xfff1dd, depthWrite: false, transparent: true,
   }))
@@ -477,6 +456,10 @@ export function buildWinter(root, map) {
   root.add(scatter)
   const direction = new T.Vector3(), eye = new T.Vector3()
   return {
+    backdrop(renderer, camera, view, size) {
+      dome.update(inHall(camera), winterDome.sun, size.x, size.y)
+      return null
+    },
     update(state, cat, camera, time, bias) {
       const { mechanism, world, view } = state
       const active = world === 'winter'

@@ -99,6 +99,8 @@ export function pickPath(state, points, project, p, px) {
     const area = Math.abs(u.cross(v))
     if (area && Math.abs(rel.cross(v)) <= area && Math.abs(rel.cross(u)) <= area) return 'left'
   }
+  const shadow = worlds[state.world].shadowTarget?.(state, project, p, px)
+  if (shadow) test(shadow.target, shadow.distance)
   for (const edge of spans(state)) {
     // The theatre picks its own landings and doors. Only the stairs allow
     // stops between them, so the gangway can never retract under Minoky.
@@ -109,7 +111,8 @@ export function pickPath(state, points, project, p, px) {
     const { t, distance } = projection(p, a, b)
     const da = p.distanceTo(a),
       db = p.distanceTo(b)
-    const r = Math.min(Math.max(6, px * 0.34), a.distanceTo(b) * 0.26)
+    const endZone = edge.stops ? 0.5 / edge.stops : 0.26
+    const r = Math.min(Math.max(6, px * 0.34), a.distanceTo(b) * endZone)
     if (!edge.fan && (da < r || db < r)) {
       test(da < db ? from : to, Math.min(da, db) * 0.15)
       continue
@@ -135,8 +138,9 @@ export function pickPath(state, points, project, p, px) {
       test(from, da)
       test(to, db)
     } else if (edge.flight) {
-      const step = Math.round(t * edge.flight.count)
-      test(step === 0 ? from : step === edge.flight.count ? to : { ...edge, t: step / edge.flight.count }, distance)
+      const count = edge.stops ?? edge.flight.count
+      const step = Math.round(t * count)
+      test(step === 0 ? from : step === count ? to : { ...edge, t: step / count }, distance)
     } else if (edge.arc || edge.bow || edge.boarding) {
       test(t < 0.5 ? from : to, distance)
     } else {
