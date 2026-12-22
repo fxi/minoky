@@ -36,7 +36,8 @@ function setup() {
   function walk(slot) {
     assert.ok(motion.tap(slot), state.node + ' to ' + slot)
     const camera = worlds[state.world].camera
-    const axis = camera ? eye(state.view, Math.SQRT2 * Math.tan(camera.elevation)) : new Vector3(...sightline(state.view))
+    const yaw = angleFor(state.view) + (camera?.offset ?? 0)
+    const axis = camera ? new Vector3(Math.sin(yaw), Math.tan(camera.elevation), Math.cos(yaw)) : new Vector3(...sightline(state.view))
     for (let i = 0; motion.walking && i < 3000; i++) {
       const before = pos.clone()
       const world = state.world
@@ -362,6 +363,15 @@ test('five seals open the door at the far end of the sky', () => {
       swing('sun', -4)
       swing('shutter', -2)
       walk('centre')
+    } else if (world === 'autumn') {
+      near(worlds.autumn.points.sill, cubePoints['stage' + index])
+      assert.equal(motion.tap('foot'), false)
+      swing('season', 12)
+      for (let i = 0; i < 120; i++) tick()
+      state.view = 1
+      walk('tip')
+      assert.equal(state.world, 'moon')
+      walk('centre')
     } else if (world === 'spring') crossSpring()
     else walk('centre')
     if (world !== 'spring') {
@@ -389,6 +399,11 @@ test('five seals open the door at the far end of the sky', () => {
       swing('sun', 1)
       walk('foot')
       swing('sun', -2)
+      walk('boards')
+    }
+    if (world === 'autumn') {
+      walk('door')
+      assert.equal(state.world, 'autumn')
       walk('boards')
     }
     walk('sill')

@@ -1,11 +1,17 @@
 import { angleFor, clamp, smooth, turn } from './level.js'
-import { seal, sealLever } from './cube.js'
+import { seal, sealLever, stagePoints } from './cube.js'
 
 // The Last Leaf. The whole rotating bed moves in quarter turns. The last
 // detent is followed by a gust before the stones are safe to walk on.
 export const turns = 12
 export const ringRadius = 8.92
 export const platform = [0, 0.16, 10.76]
+// The bed revolves around its own origin. The pier and both doorways
+// stay fixed in the same space as the theatre's front face.
+const { sill: threshold, boards } = stagePoints('autumn')
+export const oakOrigin = boards.map((v, i) => v - platform[i])
+const place = (p) => p.map((v, i) => v + oakOrigin[i])
+export const gardenPoint = (p) => p.map((v, i) => v - oakOrigin[i])
 export const moonView = 1
 export const fallCamera = { elevation: 0.37, rearTilt: 0, offset: 0.44 - angleFor(0) }
 export const bearing = angleFor(moonView) + fallCamera.offset
@@ -19,12 +25,12 @@ export const stairRadius = 2.01,
   perQuarter = 7
 export const spiralPoint = (i) => {
   const a = (turn * i) / perQuarter
-  return [stairRadius * Math.sin(a), platform[1] + i * rise, stairRadius * Math.cos(a)]
+  return place([stairRadius * Math.sin(a), platform[1] + i * rise, stairRadius * Math.cos(a)])
 }
 const up = [0, 1, 0]
 function fan(q) {
   const local = (x, z) => {
-    const a = Math.atan2(x, z) - (q + 0.5) * turn
+    const a = Math.atan2(x - oakOrigin[0], z - oakOrigin[2]) - (q + 0.5) * turn
     return 0.5 + Math.atan2(Math.sin(a), Math.cos(a)) / turn
   }
   return {
@@ -34,11 +40,11 @@ function fan(q) {
     at: (t) => spiralPoint((q + t) * perQuarter),
     tangent: (t) => [Math.cos((q + t) * turn), 0, -Math.sin((q + t) * turn)],
     // A planted paw can already be in the next quarter.
-    height: (x, z) => platform[1] + rise * clamp(Math.round((q + local(x, z)) * perQuarter), 0, 4 * perQuarter),
+    height: (x, z) => boards[1] + rise * clamp(Math.round((q + local(x, z)) * perQuarter), 0, 4 * perQuarter),
   }
 }
 const crown = spiralPoint(4 * perQuarter)
-const spur = [2.6, 6.65, 4.7]
+const spur = place([2.6, 6.65, 4.7])
 const firstRun = 11,
   lastRun = 9
 // Separate the two boughs along the viewing ray, including their height.
@@ -52,7 +58,8 @@ export function branchDepth({ x, y, z }, eye) {
   return gap * ramp(dot, 0.98, 0.997) * (1 - ramp(distance, 1.2, 1.68))
 }
 export const points = {
-  start: platform,
+  sill: threshold,
+  boards,
   foot: spiralPoint(0),
   east: spiralPoint(7),
   back: spiralPoint(14),
@@ -82,16 +89,16 @@ export const room = {
   summit: chamberPoint(0, 0.64, -2.17),
   centre: chamberPoint(0, 0.64, -2.87),
 }
-points.sill = room.door
+points.portal = room.door
 export const wall = chamberPoint(0, 0.64, -4.5)
 export const lever = sealLever(wall, [dx, dz])
 export const moonCentre = chamberPoint(0, 1.69, sill)
 export const moonCamera = { elevation: 0.43, rearTilt: 0.17, offset: axis - 0.63 - angleFor(0) }
 export const moonDoor = {
-  front: 'fall',
+  front: 'autumn',
   back: 'moon',
-  node: { fall: 'sill', moon: 'door' },
-  arrive: { fall: 'tip', moon: 'landing' },
+  node: { autumn: 'portal', moon: 'door' },
+  arrive: { autumn: 'tip', moon: 'landing' },
   lunar: true,
   axis,
   at: moonCentre,
@@ -112,30 +119,32 @@ export const limbs = [
   ['crown', 'spur', firstRun],
   ['far', 'tip', lastRun],
 ].map(([from, to, count]) => ({ ...edge(from, to), flight: { a: points[from], b: points[to], count } }))
+const pier = { ...edge('sill', 'boards'), stops: 1 }
 const route = [
-  edge('start', 'foot'),
+  pier,
+  edge('boards', 'foot'),
   ...steps.slice(1).map((to, q) => ({ ...edge(steps[q], to), fan: fan(q) })),
   limbs[0],
   { from: 'spur', to: 'far', view: moonView },
   limbs[1],
-  { ...edge('tip', 'sill'), lunar: true, stops: 1 },
+  { ...edge('tip', 'portal'), lunar: true, stops: 1 },
 ]
 export const fallEdges = ({ mechanism: m, view }) =>
   m.season === turns && m.gust === 1
     ? route.filter((e) => (e.lunar ? view === moonView : e.view === undefined || view === e.view))
-    : []
+    : [pier]
 export const roomEdges = [
   { ...edge('door', 'landing'), stops: 1 },
   edge('landing', 'toe'),
   { ...edge('toe', 'summit'), flight: { a: room.toe, b: room.summit, count: 4 } },
   edge('summit', 'centre'),
 ]
-export const ringPoint = (angle) => [ringRadius * Math.sin(angle), 0.16, ringRadius * Math.cos(angle)]
+export const ringPoint = (angle) => place([ringRadius * Math.sin(angle), 0.16, ringRadius * Math.cos(angle)])
 
 // Undo the camera's foreshortening before measuring the angle. Unwrap each
 // pointer sample, so a drag can cross the cut any number of times.
 function ringAngle(project, x, y) {
-  const o = project([0, 0.16, 0])
+  const o = project(place([0, 0.16, 0]))
   const u = project(ringPoint(turn)).sub(o)
   const v = project(ringPoint(0)).sub(o)
   const dx = x - o.x,
@@ -155,7 +164,7 @@ export const ringControl = {
   hit(project, p, px) {
     const { angle, radius } = ringAngle(project, p.x, p.y)
     const d = project(ringPoint(angle)).distanceTo(p)
-    return radius > 0.65 && d < Math.min(project(platform).distanceTo(p), Math.max(10, 0.55 * px))
+    return radius > 0.65 && d < Math.min(project(boards).distanceTo(p), Math.max(10, 0.55 * px))
   },
   measure({ project, x, y }) {
     let last = ringAngle(project, x, y).angle,
@@ -188,7 +197,7 @@ export function advanceFall(state, dt, sound) {
 // Project the portal in metres from the meadow centre. The tangent at
 // the end of the bough lands just inside the lower limb of the moon.
 const pitch = fallCamera.elevation
-const [x, y, z] = moonCentre
+const [x, y, z] = gardenPoint(moonCentre)
 const moonX = x * Math.cos(bearing) - z * Math.sin(bearing)
 const moonY = y * Math.cos(pitch) - (x * Math.sin(bearing) + z * Math.cos(bearing)) * Math.sin(pitch)
 export function moonAt(yaw) {
@@ -198,6 +207,6 @@ export function moonAt(yaw) {
 }
 
 export function onMoon(state, project, p, px) {
-  if (state.world === 'fall' && (state.view !== moonView || state.mechanism.gust !== 1)) return false
+  if (state.world === 'autumn' && (state.view !== moonView || state.mechanism.gust !== 1)) return false
   return project(moonCentre).distanceTo(p) <= px * moonRadius
 }

@@ -40,9 +40,14 @@ export function lunarPortal(garden, hall, light) {
 
   // Draw through the window without the window itself or the near-side cat.
   return function drawMoon(renderer, scene, camera, traveller, show, state, world, time) {
-    const outside = world === 'fall'
+    const outside = world === 'autumn'
     const sign = outside ? 1 : -1
     const p = state.passage
+    if (p && !p.door.lunar) {
+      pane.visible = false
+      light.aperture.value = 0
+      return
+    }
     const entering = p && !p.crossed
     const swing = entering ? moonApproach(p) : 0
     const a = cameraYaw(camera) - bearing
@@ -53,7 +58,7 @@ export function lunarPortal(garden, hall, light) {
     light.aperture.value = outside ? Math.max(opacity.value, p?.crossed ? 1 : 0) : 1
     pane.visible = false
     if (opacity.value < 0.001) return
-    const other = outside ? 'moon' : 'fall'
+    const other = outside ? 'moon' : 'autumn'
     const group = outside ? garden : hall
     if (pane.parent !== group) group.add(pane)
     pane.quaternion

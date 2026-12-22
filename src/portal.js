@@ -272,7 +272,7 @@ export function createPortal(scene, groups, traveller, backdrops, doors, theatre
         for (const { pane } of panes) pane.visible = true
       }
     }
-    if (moon && (current === 'fall' || current === 'moon'))
+    if (moon && (current === 'autumn' || current === 'moon'))
       moon(renderer, scene, camera, traveller, show, state, current, time)
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     show(current, camera)

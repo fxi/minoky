@@ -37,7 +37,7 @@ export const stages = [
   { world: 'ground', normal: [0, -1, 0], up: [0, 0, -1] },
 ]
 export const inner = stages.map((stage) => stage.world)
-export const levelOf = (world) => (inner.includes(world) ? 'cube' : world)
+export const levelOf = (world) => (inner.includes(world) || world === 'moon' ? 'cube' : world)
 
 // The orientation of the die is a rotation matrix of whole quarter turns,
 // stored by rows.

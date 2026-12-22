@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu'
 import { color, positionWorld, smoothstep, texture, uniform, vec3 } from 'three/tsl'
 import { caster, drum, ring, slab } from './concrete.js'
-import { lampLevel } from './cube.js'
+import { depth, lampLevel } from './cube.js'
 import { buildRotunda } from './rotunda.js'
 import { lunarPortal } from './lunar.js'
 import { gripFeedback, canvasMap, halo } from './materials.js'
@@ -12,6 +12,8 @@ import { equinox } from './equinox.js'
 import { meadow } from './meadow.js'
 import {
   bearing,
+  gardenPoint,
+  oakOrigin,
   landingLength,
   moonCentre,
   limbs,
@@ -48,6 +50,9 @@ function calendar(root, bed, map) {
   base.place(drum(1.5, 0.23, 80), ...platform, chalk)
   base.place(ring(1.405, 1.38, 0.016), 0, 0.165, platform[2], oxide)
   base.place(slab(0.09, 0.55, 0.02, 0.02), 0, 0.169, platform[2] - 1.17, oxide)
+  const end = platform[2] + depth.boards
+  base.place(slab(1.32, 1.14, 0.18, 0.01), 0, platform[1] - 0.004, end - 0.57, chalk)
+  base.place(slab(0.98, 0.065, 0.016, 0.01), 0, platform[1] + 0.004, end - 0.31, oxide)
   base.finish()
   const rim = caster(bed, map, { brightness: 1.21, tile: 5 })
   const r = ringRadius
@@ -121,12 +126,12 @@ function stair(bed, light) {
   const timber = [0xb7784b, 0x5e3740, 0xffebc3]
   const pitch = turn / perQuarter
   const spiral = Array.from({ length: 4 * perQuarter }, (_, i) => {
-    const top = spiralPoint(i + 1)[1]
+    const top = spiralPoint(i + 1)[1] - oakOrigin[1]
     return oak.place(wedge(0.76, 2.62, (i + 1) * pitch, pitch - 0.006, 0.178), 0, top, 0, timber, true)
   })
   // Spill warm light back down the boards as the chamber comes into view.
   const boards = new T.MeshBasicNodeMaterial({ vertexColors: true })
-  const distance = positionWorld.sub(vec3(...points.sill)).length()
+  const distance = positionWorld.sub(vec3(...points.portal)).length()
   const spill = smoothstep(0, 3.8, distance).oneMinus().mul(light.aperture)
   boards.colorNode = texture(wood).rgb.mul(color(0xffc379).mul(spill.mul(0.78)).add(1))
   const boughs = []
@@ -137,7 +142,7 @@ function stair(bed, light) {
     const angle = Math.atan2(delta.x, delta.z)
     const length = Math.hypot(delta.x, delta.z)
     for (let i = a === points.crown ? 1 : 0; i <= count; i++) {
-      const p = new T.Vector3().fromArray(a).addScaledVector(delta, i)
+      const p = new T.Vector3().fromArray(gardenPoint(a)).addScaledVector(delta, i)
       // Both lips overlap exactly in projection. Extend only the outer
       // end of the landing beyond the last paw position.
       const extra = b === points.tip && i === count ? landingLength - length / 2 : 0
@@ -186,14 +191,15 @@ function lastLeaf(bed) {
     new T.MeshBasicMaterial({ color: 0xff822e, side: T.DoubleSide })
   )
   bed.add(mesh)
-  const glow = halo(bed, points.tip, 1.4, 0xff9645, 0)
-  const end = new T.Vector3(...moonCentre)
+  const tip = gardenPoint(points.tip)
+  const glow = halo(bed, tip, 1.4, 0xff9645, 0)
+  const end = new T.Vector3(...gardenPoint(moonCentre))
   const right = new T.Vector3(Math.cos(bearing), 0, -Math.sin(bearing))
   return (m, time) => {
     const f = ramp(m.leaf, 0, 0.69) * ramp(m.season, 11, 12),
       fly = Math.sin(Math.PI * f)
     mesh.position
-      .fromArray(points.tip)
+      .fromArray(tip)
       .lerp(end, f)
       .addScaledVector(right, 0.56 * fly * Math.sin(f * tau))
     mesh.position.y += 0.14 * (1 - f) + 0.24 * fly + 0.035 * Math.sin(time * 2)
@@ -215,11 +221,14 @@ export async function buildOak(root, inside, map) {
     power: uniform(0),
   }
   const bed = new T.Group()
-  root.add(bed)
+  const garden = new T.Group()
+  garden.position.fromArray(oakOrigin)
+  root.add(garden)
+  garden.add(bed)
   const tree = await oakTree(bed, light)
-  const shadow = meadow(root, bed, light, tree.casters)
-  const dome = equinox(root, light)
-  const circle = calendar(root, bed, map)
+  const shadow = meadow(garden, bed, light, tree.casters)
+  const dome = equinox(garden, light)
+  const circle = calendar(garden, bed, map)
   const extend = stair(bed, light)
   const clue = lastLeaf(bed)
   const chamber = buildRotunda(inside, map, light)
@@ -232,9 +241,10 @@ export async function buildOak(root, inside, map) {
     night: chamber.backdrop,
     portal: lunarPortal(root, inside, light),
     update(state, cat, camera, time) {
-      if (state.world !== 'fall' && state.world !== 'moon') return
+      if (!['autumn', 'moon', 'cube'].includes(state.world)) return
+      if (state.world === 'cube') light.aperture.value = 0
       light.power.value = lampLevel(state, 'autumn')
-      chamber.update(state, camera)
+      if (state.world !== 'cube') chamber.update(state, camera)
       const m = state.mechanism
       bed.rotation.y = m.season * turn
       light.clock.value = time

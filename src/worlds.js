@@ -161,12 +161,12 @@ worlds.spring = {
   }],
 }
 // Practice only. The meadow and the chamber share the same circuit.
-worlds.fall = {
-  points: oak, start: 'start', camera: fallCamera, track: makeFrameTrack,
-  spans: fallEdges, arches: {}, frame: Object.values(oak), controls: [ringControl],
+worlds.autumn = {
+  points: oak, start: 'boards', level: 'cube', camera: fallCamera, track: makeFrameTrack,
+  spans: fallEdges, arches: { sill: die.opening * 0.8 }, frame: Object.values(oak), controls: [ringControl],
 }
 worlds.moon = {
-  points: room, start: 'landing', track: makeFrameTrack, camera: moonCamera,
+  points: room, start: 'landing', level: 'cube', track: makeFrameTrack, camera: moonCamera,
   spans: () => roomEdges, arches: { door: 1.98 }, frame: moonFrame,
   controls: [{
     kind: autumnSeal, station: 'centre', plate: sealPlate, shown: onSealPlate, range: 1, reach: [18, 0.54],

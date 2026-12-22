@@ -19,7 +19,7 @@ Open a thumbnail for the full 2400 × 1600 plate. The numbered leaders point to 
 | [![Plate 13](thumbs/13-the-sun-basin.webp)](13-the-sun-basin.webp) | **[13 · The Sun Basin](13-the-sun-basin.webp)**<br>Follow the paws from stone into open air.<br><br>[`castingPoint`](../src/basin.js) · [`bridgeJoined`](../src/basin.js) · [`travellerShadow`](../src/tide.js) · [`swellField`](../src/tide.js) |
 | [![Plate 14](thumbs/14-the-daytime-sky.webp)](14-the-daytime-sky.webp) | **[14 · The Daytime Sky](14-the-daytime-sky.webp)**<br>Keep the arch still as the sky turns inside it.<br><br>[`vaultGeometry`](../src/dome.js) · [`fitVault`](../src/dome.js) · [`skyDisc`](../src/dome.js) · [`createDome`](../src/dome.js) |
 | [![Plate 15](thumbs/15-the-returning-stream.webp)](15-the-returning-stream.webp) | **[15 · The Returning Stream](15-the-returning-stream.webp)**<br>Join the end of the aqueduct to its source.<br><br>[`advanceStream`](../src/stream.js) · [`buildWatercourse`](../src/watercourse.js) · [`buildStream`](../src/garden.js) · [`buildBreaker`](../src/toggle.js) |
-| [![Plate 16](thumbs/16-the-last-leaf.webp)](16-the-last-leaf.webp) | **[16 · The Last Leaf](16-the-last-leaf.webp)**<br>Turn the meadow through three revolutions.<br><br>[`ringControl`](../src/fall.js) · [`canopy`](../src/crown.js) · [`lunarPortal`](../src/lunar.js) · [`buildRotunda`](../src/rotunda.js) |
+| [![Plate 16](thumbs/16-the-last-leaf.webp)](16-the-last-leaf.webp) | **[16 · The Last Leaf](16-the-last-leaf.webp)**<br>Turn the meadow and enter the moon.<br><br>[`ringControl`](../src/fall.js) · [`canopy`](../src/crown.js) · [`lunarPortal`](../src/lunar.js) · [`buildRotunda`](../src/rotunda.js) |
 
 ## Reproduce a study
 

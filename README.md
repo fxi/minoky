@@ -42,9 +42,11 @@ Turn away and watch the channel empty from the top down. The wheel coasts to a s
 
 </details>
 
-### Fall study
+### Autumn practice
 
-Open [The Last Leaf](http://localhost:5173/minoky/?fall) to explore the oak independently of the Autumn face in The Cube. This study leaves saved progress untouched. Spring supplies power by default. Use [the disconnected circuit](http://localhost:5173/minoky/?fall&power=off) to check the brief flicker when the generator is offline.
+The Last Leaf is the Autumn face of The Cube. Turn the theatre half a turn from Spring and cross the gangway. The tree keeps its season when you leave. The switch inside the moon sets the Autumn seal even when Spring is disconnected.
+
+Open [the same scene in practice mode](http://localhost:5173/minoky/?fall) to explore the oak without changing saved progress. Spring supplies power by default in practice. Use [the disconnected circuit](http://localhost:5173/minoky/?fall&power=off) to check the brief flicker when the generator is offline.
 
 Touch a cluster of leaves to rustle it. Drag the stone ring around the tree, starting towards the right along the near edge. A tap advances one quarter turn. Reverse the drag to draw the leaves back onto the twigs.
 
@@ -53,7 +55,7 @@ Touch a cluster of leaves to rustle it. Drag the stone ring around the tree, sta
 
 Turn the ring three times. Wait for the gust to uncover the stones. Tap a wooden step to climb. The grips sink once Minoky leaves the round pier. At the top of the spiral, turn the camera one quarter turn to the right from the starting view. The two boughs line up and the last leaf floats into the moon.
 
-Watch the moon brighten until you can see the columns through it. Tap the opening to follow Minoky across the threshold. Walk onto the rust disc in the rotunda and raise the lever. Tap the view of the oak to return. In the aligned view, tap the starting pier to retrace the full route. The ring is free again.
+Watch the moon brighten until you can see the columns through it. Tap the opening to follow Minoky across the threshold. Walk onto the rust disc in the rotunda and raise the lever. Tap the view of the oak to return. In the aligned view, tap the starting pier to retrace the full route. The ring is free again. Tap the rust stripe behind the pier to return to the theatre.
 
 </details>
 
@@ -117,7 +119,7 @@ Operate any visible handle as soon as Minoky stops walking. A grip that would mo
 
 1. Wait for the camera to settle after leaving the Taj. The views into the stages appear on the faces of the cube. Climb two flights of 15 steps to the terrace. The arch at the foot of the stairs leads back to the Taj.
 2. Spring faces the terrace at first. [Close the water circuit](#spring-practice) and climb to the tree. Raise the lever on the island. Once the six LEDs light up, tap the red stripe to return to the terrace.
-3. Bring Autumn and Ground to the front in turn. Rotate each stage until the gangway extends. Walk onto each round plate and slide the yellow knob along its slot until the lamp lights.
+3. Bring Autumn upright. [Turn the meadow and cross the moon](#autumn-practice) to reach its switch. Return to the theatre and bring Ground upright. Walk onto its round plate and slide the knob until the lamp lights.
 4. Enter Summer and Winter in turn. Follow the routes below to set their seals.
 5. Bring Sky upright and enter. Each seal lights one lamp above the far door. With all five lit, walk through the door to complete The Cube and return to the start of The Ascent.
 
@@ -221,6 +223,7 @@ For browser tests, install the engines with `npx playwright install chromium web
 | `npm run test:browser -- --taj` | Start in The Taj Mahal and continue through The Cube. |
 | `npm run test:browser -- --cube --quick` | Start in The Cube, check the return trip to the Taj, visit all six stages and verify completion. |
 | `npm run test:browser -- --cube --spring --quick` | Enter Spring through the theatre, set the seal, return and check it on a second visit. |
+| `npm run test:browser -- --cube --autumn --quick` | Walk from the theatre through the moon, set the seal and check the meadow on a second visit. |
 | `npm run test:browser -- --cube --winter --quick` | Orbit the palace, cross the ice, set the seal and return through the same opening. |
 | `npm run test:browser -- --cube --summer --quick` | Enter Summer, drag the sun, cross the five shadows and return to the theatre. |
 | `npm run test:browser -- --basin --quick` | Check all four views, both sun controls, the locks and the return crossing. |

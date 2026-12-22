@@ -101,7 +101,7 @@ export function equinox(root, light) {
   return (_, camera) => {
     const yaw = cameraYaw(camera)
     angle.value = yaw
-    close.value = camera.isPerspectiveCamera ? T.MathUtils.smoothstep(camera.fov, 4, 32) : 0
+    close.value = camera.isPerspectiveCamera && aperture.value > 0 ? T.MathUtils.smoothstep(camera.fov, 4, 32) : 0
     sky.visible = close.value < 1
     fitVault(sky, camera, vault)
     if (camera.isPerspectiveCamera && aperture.value >= 0.999) moon.value.set(50, 50)

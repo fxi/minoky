@@ -21,7 +21,7 @@ const basin = process.argv.includes('--basin')
 const fall = process.argv.includes('--fall')
 const spring = process.argv.includes('--spring') && !process.argv.includes('--cube')
 const landscape = process.argv.includes('--landscape')
-const season = ['winter', 'summer', 'spring'].find((id) => process.argv.includes('--' + id))
+const season = ['winter', 'summer', 'spring', 'autumn'].find((id) => process.argv.includes('--' + id))
 const prefix = engine + (landscape ? '-wide' : '')
 let browser
 async function play() {
@@ -282,7 +282,7 @@ async function play() {
       await page.touchscreen.tap(x + (x - u) * 1.6, y + (y - v) * 1.6 - 30)
       await page.waitForFunction(() => window.minoky().passage?.travel >= 0.3)
       await shot('cube-enter-' + scene)
-      if (scene === 'winter' || scene === 'spring') {
+      if (scene === 'winter' || scene === 'spring' || scene === 'autumn') {
         await page.waitForFunction(() => window.minoky().passage?.exit >= 0.5)
         await page.screenshot({ path: '.test-results/' + prefix + '-' + scene + '-reveal.png' })
       }
@@ -493,7 +493,14 @@ async function play() {
       await enter(season)
       if (season === 'winter') await winterWalk()
       else if (season === 'spring') await visitSpring()
-      else await summerWalk()
+      else if (season === 'autumn') {
+        await fallWalk()
+        await leave()
+        await enter('autumn')
+        assert.equal((await status()).mechanism.season, turns - 1)
+        assert.equal((await status()).mechanism.seal_autumn, 1)
+        await leave()
+      } else await summerWalk()
       return
     }
     // A tap on a grip turns the die too. Orbit by hand and back.
@@ -572,14 +579,16 @@ async function play() {
         }
         continue
       }
-      await click('centre')
-      await wait('centre')
-      await slide(C.seal(world), 1)
       if (world === first) {
+        await fallWalk()
         await page.waitForFunction(() => !window.minoky().contact)
         const state = await status()
         assert.equal(state.mechanism[C.seal(first)], 1)
         assert.equal(C.lampLevel(state, first), 0)
+      } else {
+        await click('centre')
+        await wait('centre')
+        await slide(C.seal(world), 1)
       }
       await shot('cube-' + world)
       await leave()
@@ -803,7 +812,7 @@ async function play() {
     console.log('Pass — basin in', engine, (await status()).backend)
   }
 
-  if (fall) {
+  async function fallWalk() {
     await page.evaluate(() => (window.fast = true))
     await idle()
     await shot('fall-green')
@@ -813,10 +822,10 @@ async function play() {
       assert.equal((await status()).view, view)
       assert.equal((await status()).mechanism.season, 0)
     }
-    const { start, foot } = (await status()).targets
-    const pitch = worlds.fall.camera.elevation
-    const yaw = angleFor(0) + worlds.fall.camera.offset
-    const px = (foot[0] - start[0]) / ((platform[2] - oak.foot[2]) * Math.sin(yaw))
+    const { boards: start, foot } = (await status()).targets
+    const pitch = worlds.autumn.camera.elevation
+    const yaw = angleFor(0) + worlds.autumn.camera.offset
+    const px = (foot[0] - start[0]) / ((oak.boards[2] - oak.foot[2]) * Math.sin(yaw))
     const cx = start[0] + platform[2] * px * Math.sin(yaw)
     const cy = start[1] - platform[2] * px * Math.cos(yaw) * Math.sin(pitch)
     const rim = quarter => {
@@ -842,7 +851,7 @@ async function play() {
     assert.equal((await status()).node, 'crown')
     await page.touchscreen.tap(...(await status()).targets.tip)
     await idle()
-    assert.equal((await status()).scene, 'fall')
+    assert.equal((await status()).scene, 'autumn')
     await page.touchscreen.tap(...rim(0))
     assert.equal((await status()).handles.season.mode, 'locked')
     await rotate(1, 1)
@@ -864,15 +873,18 @@ async function play() {
     await click('door')
     await page.waitForFunction(() => window.minoky().passage?.travel > -1)
     await shot('fall-oak')
-    await arrived('fall')
+    await arrived('autumn')
     assert.equal((await status()).node, 'tip')
     await shot('fall-return')
-    await click('start')
+    await click('boards')
     await idle()
-    assert.equal((await status()).node, 'start')
+    assert.equal((await status()).node, 'boards')
     await page.touchscreen.tap(...rim(0))
     await idle()
     assert.equal((await status()).mechanism.season, turns - 1)
+  }
+  if (fall) {
+    await fallWalk()
     assert.equal(await page.evaluate(() => localStorage.getItem('minoky.cube')), null)
     assert.deepEqual(errors, [])
     console.log('Pass — Fall in', engine, (await status()).backend)

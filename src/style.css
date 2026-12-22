@@ -32,8 +32,8 @@ canvas {
 #game:active {
   cursor: grabbing;
 }
-#world:is([data-stage='fall'], [data-stage='moon']) #motes { display:none }
-#world:is([data-stage='fall'], [data-stage='moon']) #mist {
+#world:is([data-stage='autumn'], [data-stage='moon']) #motes { display:none }
+#world:is([data-stage='autumn'], [data-stage='moon']) #mist {
   background: radial-gradient(ellipse at 50% 48%, transparent 52%, #2a152226);
 }
 #mist {
@@ -49,7 +49,7 @@ canvas {
   box-shadow: 0 0 6px #9ec3ff;
 }
 /* Overcast noon on raw concrete: the haze thickens towards the ground. */
-#world[data-scene='cube']:where(:not([data-stage='spring'])) #mist {
+#world[data-scene='cube']:where(:not([data-stage='spring'], [data-stage='autumn'], [data-stage='moon'])) #mist {
   background: linear-gradient(#f2f0eb44, transparent 20%, transparent 70%, #c3c9d255 90%, #aab1bd99 104%),
     radial-gradient(ellipse at 50% 46%, transparent 60%, #e9e7e255);
 }

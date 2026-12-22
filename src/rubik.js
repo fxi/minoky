@@ -326,7 +326,6 @@ const walk = ['#f4efe3', '#e2ddd2', '#fcf9f1']
 const ink = ['#343849', '#2a2d3c', '#3d4155']
 const rouge = ['#d04a33', '#96302a', '#e06a4c']
 const themes = {
-  autumn: { sky: '#e9c8a6', stone: ['#d9c2a6', '#8a6f63', '#ead7bd'], accent: ['#c8562f', '#863526', '#de7748'], second: ['#e0a13a', '#a36f24', '#f2c05c'] },
   sky: { sky: '#8fb0e6', stone: ['#eef2f8', '#9fb2d6', '#ffffff'], accent: ['#ffffff', '#c3d2ee', '#ffffff'], second: ['#4767bd', '#2b4186', '#6b8ada'] },
   ground: { sky: '#3b302c', stone: ['#8d7566', '#4a3c38', '#a48a78'], accent: ['#d98a3c', '#8c5426', '#f0a856'], second: ['#5e4a42', '#352a28', '#74605a'] },
 }
@@ -370,17 +369,6 @@ export function buildStage(root, world, map) {
         box(Math.min(x, x + side * 2.6), Math.max(x, x + side * 2.6), 0, 4.6 + i * 1.5, d, d + 0.45)
       }
     box(-7, 7, 0, 9.5, 18, 18.5)
-  }
-  if (world === 'autumn') {
-    // A stair that climbs out of sight, and leaves on their way down.
-    for (let i = 0; i < 22; i++) box(2.2, 4.4, 0, 0.3 * (i + 1), 3 + i * 0.6, 3.6 + i * 0.6)
-    for (let i = 0; i < 46; i++) {
-      const w = between(0.14, 0.34),
-        x = between(-6.4, 6.4),
-        d = between(0.6, 17),
-        y = random() > 0.4 ? between(0.4, 8.4) : 0
-      box(x - w / 2, x + w / 2, y, y + w, d - w / 2, d + w / 2, i % 2 ? accent : second, paint)
-    }
   }
   if (world === 'sky') {
     // A causeway with nothing under it, clouds above and below, and a door.

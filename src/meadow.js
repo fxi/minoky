@@ -11,6 +11,7 @@ import {
   uniform,
   vec2,
   vec3,
+  vec4,
 } from 'three/tsl'
 import { seeded, skyMap } from './formwork.js'
 import { instances } from './crown.js'
@@ -19,7 +20,7 @@ import { platform, ringRadius } from './fall.js'
 
 // Project the actual changing silhouette onto a single horizontal receiver.
 // The grass and its underpainting sample the same patch of shade.
-function silhouette(casters) {
+function silhouette(root, casters) {
   const scene = new T.Scene()
   scene.background = new T.Color(0xffffff)
   const eye = new T.OrthographicCamera(-radius, radius, radius, -radius, 0.1, 50)
@@ -38,13 +39,17 @@ function silhouette(casters) {
     copy.frustumCulled = false
     scene.add(copy)
   }
-  const pos = vec2(positionWorld.x, positionWorld.z.negate())
+  const inverse = uniform(new T.Matrix4())
+  const local = inverse.mul(vec4(positionWorld, 1))
+  const pos = vec2(local.x, local.z.negate())
     .div(2 * radius)
     .add(0.5)
   let last
   return {
     sun: texture(target.texture, pos).r,
     draw(renderer, yaw, autumn, night) {
+      root.updateWorldMatrix(true, false)
+      inverse.value.copy(root.matrixWorld).invert()
       if (last === yaw) return
       last = yaw
       scene.rotation.y = yaw
@@ -59,7 +64,7 @@ function silhouette(casters) {
 
 export function meadow(root, bed, light, casters) {
   const { night, autumn, clock, power } = light
-  const shade = silhouette(casters)
+  const shade = silhouette(root, casters)
   const noise = skyMap()
   const rand = seeded(4519)
   const tau = Math.PI * 2
@@ -83,6 +88,7 @@ export function meadow(root, bed, light, casters) {
       const x = r * Math.sin(a),
         z = r * Math.cos(a)
       if ((r > ringRadius - 0.49 && r < ringRadius + 0.49) || Math.hypot(x, z - platform[2]) < 1.52) continue
+      if (z > platform[2] && z < platform[2] + 2.6 && Math.abs(x) < 0.75) continue
       const short = r < ringRadius && z > 1.5 && Math.abs(x) < 1.06
       const size = (0.19 + 0.06 * Math.sin(2 * x + z) + 0.056 * Math.cos(z * 3 - x)) * (short ? 0.24 : 1)
       const wildflower = rand() < 0.041 && !short

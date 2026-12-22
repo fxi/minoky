@@ -14,7 +14,7 @@ import { advanceFall, autumnSeal, initialFall, moonView, turns } from './fall.js
 import { axes, depth, initialCube, open, returnTurn, seal, sealed, turned, unlocked } from './cube.js'
 
 export function createMotion(cat, stage, sound, level = 'ascent', { power = true } = {}) {
-  const fall = level === 'fall' || level === 'moon'
+  const fall = level === 'autumn' || level === 'moon'
   // Entering a later level directly leaves the way back open.
   const mechanism = {
     ...initialCloister(),
@@ -23,9 +23,10 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
     ...initialWinter(),
     ...initialSummer(),
     ...initialStream(),
-    ...(fall ? { ...initialFall(), [springSeal]: Number(power) } : {}),
+    ...initialFall(),
+    ...(fall ? { [springSeal]: Number(power), die: turned(initialCube().die, 'spin', 2) } : {}),
     ...(level === 'taj' ? { crank: 2 } : {}),
-    ...(level === 'cube' || level === 'spring' ? { crank: 2, lamp: 2 } : {}),
+    ...(level === 'cube' || level === 'spring' || fall ? { crank: 2, lamp: 2 } : {}),
   }
   let track, goal, distance, drive, animation
   const state = {
@@ -198,9 +199,9 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
   }
   sealed.forEach((world) => {
     const key = seal(world)
-    const toggle = world === 'spring' || world === 'winter' || world === 'summer'
+    const toggle = world !== 'ground'
     drives[key] = {
-      world,
+      world: key === autumnSeal ? 'moon' : world,
       get: () => mechanism[key],
       set: (value) => (mechanism[key] = clamp(value)),
       units: 1,
@@ -220,18 +221,15 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
       state.breaker = null
     },
   })
-  if (fall) {
-    let direction = 1
-    drives.season = {
-      world: 'fall', ...stop('season', {}, turns), teeth: 7, glide: 1.12,
-      step: () => direction,
-      settle(end) {
-        if (end === 0 || end === turns) direction = end ? -1 : 1
-      },
-      tick: i => sound.note(84 + (i % 7) * 5, 0.18, 0.029),
-      latch: end => sound.note(110 * 2 ** (end / turns), 0.85),
-    }
-    Object.assign(drives[autumnSeal], { world: 'moon', teeth: 1, step: start => 1 - 2 * start })
+  let seasonDirection = 1
+  drives.season = {
+    world: 'autumn', ...stop('season', {}, turns), teeth: 7, glide: 1.12,
+    step: () => seasonDirection,
+    settle(end) {
+      if (end === 0 || end === turns) seasonDirection = end ? -1 : 1
+    },
+    tick: i => sound.note(84 + (i % 7) * 5, 0.18, 0.029),
+    latch: end => sound.note(110 * 2 ** (end / turns), 0.85),
   }
   // A drag is always measured from the original position. Reversing the
   // hand retraces the exact same steps, wheel rotation and stone gears.
@@ -289,7 +287,7 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
   function tap(target) {
     if (busy()) return false
     if (!target) return refuse()
-    if (state.world === 'fall' && target === 'tip' && state.view === moonView) target = 'sill'
+    if (state.world === 'autumn' && target === 'tip' && state.view === moonView) target = 'portal'
     if (state.node === target) {
       cat.look()
       return true
@@ -440,7 +438,7 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
       advanceStream(mechanism, dt, alignedView ? angle : null)
       if (!running && mechanism.powered) sound.chord([220, 330, 440, 659.25])
     }
-    if (state.world === 'fall' && !drive && !animation) advanceFall(state, dt, sound)
+    if (state.world === 'autumn' && !drive && !animation) advanceFall(state, dt, sound)
     updateLocks(state, worlds[state.world].controls, dt, sound)
     cat.update(dt, time, pose, state.ending ? 0.6 : angle)
   }

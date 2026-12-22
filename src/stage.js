@@ -20,7 +20,7 @@ import { createPortal } from './portal.js'
 import { worlds, doors } from './worlds.js'
 import { origin } from './taj.js'
 
-export async function createStage({ basin = false, fall = false } = {}) {
+export async function createStage({ basin = false } = {}) {
   const scene = new T.Scene(),
     city = new T.Group(),
     cloister = new T.Group(),
@@ -49,10 +49,11 @@ export async function createStage({ basin = false, fall = false } = {}) {
   const sets = []
   for (const world of inner) {
     const group = (groups[world] = new T.Group())
-    const set = buildStage(group, world, sanctuary.stoneTex)
-    sets.push(set)
     group.visible = false
     scene.add(group)
+    if (world === 'autumn') continue
+    const set = buildStage(group, world, sanctuary.stoneTex)
+    sets.push(set)
     const sky = set.backdrop ?? stageSky(world)
     skies[world] = typeof sky === 'function' ? sky : () => sky
   }
@@ -64,17 +65,14 @@ export async function createStage({ basin = false, fall = false } = {}) {
     pool = buildBasin(groups.basin, sanctuary.stoneTex)
     skies.basin = pool.backdrop
   }
-  let oak
-  if (fall) {
-    const { buildOak } = await import('./oak.js')
-    groups.fall = new T.Group()
-    groups.moon = new T.Group()
-    scene.add(groups.fall, groups.moon)
-    oak = await buildOak(groups.fall, groups.moon, sanctuary.stoneTex)
-    skies.fall = oak.sky
-    skies.moon = oak.night
-    sets.push(oak)
-  }
+  const { buildOak } = await import('./oak.js')
+  groups.moon = new T.Group()
+  groups.moon.visible = false
+  scene.add(groups.moon)
+  const oak = await buildOak(groups.autumn, groups.moon, sanctuary.stoneTex)
+  skies.autumn = oak.sky
+  skies.moon = oak.night
+  sets.push(oak)
   const portal = createPortal(
     scene,
     groups,
@@ -88,14 +86,14 @@ export async function createStage({ basin = false, fall = false } = {}) {
     },
     doors,
     frame.theatre,
-    oak?.portal
+    oak.portal
   )
   cloister.visible = taj.visible = cube.visible = false
 
   // Winter builds its window together with the mirrored palace.
   const windows = {}
   for (const [world, group] of Object.entries(groups)) {
-    if (world !== 'winter') windows[world] = createOcclusion(group, world === 'fall' ? {close: oak.close} : {})
+    if (world !== 'winter') windows[world] = createOcclusion(group, world === 'autumn' ? {close: oak.close} : {})
   }
   let previous
   const shadow = flat(glowMap, 1.46, 0.85, 0x0b1224)

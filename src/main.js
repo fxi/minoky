@@ -13,7 +13,7 @@ import { controlMode, gripRadius } from './controls.js'
 import { domeView, waterDomes, cameraYaw, domeFrame, insideDome, skyDisc, sweep } from './dome.js'
 import { basinSun, sunDrag } from './basin.js'
 import { sunlight, summerDrag } from './summer.js'
-import { branchDepth, onMoon } from './fall.js'
+import { branchDepth, oakOrigin, onMoon } from './fall.js'
 import { coatDepth } from './winter.js'
 import { lightPath } from './taj.js'
 import {
@@ -40,8 +40,9 @@ async function play() {
   })
   const params = new URLSearchParams(location.search)
   const basin = params.has('basin')
+  const oakFocus = new T.Vector3(...oakOrigin)
   const fall = params.has('fall')
-  const [stage, cat] = await Promise.all([createStage({ basin, fall }), createCat(), renderer.init()])
+  const [stage, cat] = await Promise.all([createStage({ basin }), createCat(), renderer.init()])
   renderer.setClearColor(0, 0)
   const dolly = new T.PerspectiveCamera()
   const overview = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 110)
@@ -149,13 +150,13 @@ async function play() {
       top = middle + span / 2
       bottom = middle - span / 2
     }
-    const meadow = state.world === 'fall'
+    const meadow = state.world === 'autumn'
     if (meadow) {
-      left = right = 0
-      bottom = -6.9
-      top = 17.35
+      left = right = oakFocus.dot(screenX)
+      bottom = oakFocus.dot(screenY) - 6.9
+      top = oakFocus.dot(screenY) + 17.35
     }
-    const span = meadow ? 24 : right - left
+    const span = meadow ? 26.5 : right - left
     const h = Math.max(top - bottom, span * height / width) /
       (zoom + 0.72 * finale)
     const focus = clamp(1 - 1 / zoom + (dome || meadow || state.world === 'cube' ? 0 : 0.04) + finale * 0.78)
@@ -317,9 +318,9 @@ async function play() {
   function tap(x, y) {
     if (state.ending) return
     const p = new T.Vector2(x, y)
-    if ((state.world === 'fall' || state.world === 'moon') && onMoon(state, project, p, px))
+    if ((state.world === 'autumn' || state.world === 'moon') && onMoon(state, project, p, px))
       return motion.tap(state.world === 'moon' ? 'door' : 'tip')
-    if (state.world === 'fall') {
+    if (state.world === 'autumn') {
       if (state.mechanism.season < 10.5 && stage.oak.rustle(project, p, px, time)) {
         sound.wind(0.57)
         return cat.look()
@@ -571,7 +572,7 @@ async function play() {
     const { dataset } = mist.parentElement
     if (dataset.scene !== level) dataset.scene = level
     if (dataset.stage !== world) dataset.stage = world
-    sound.ambience(level === 'basin' ? 'cube' : level, time)
+    sound.ambience(world === 'autumn' || world === 'moon' ? world : level === 'basin' ? 'cube' : level, time)
   }
 
   if (import.meta.env.DEV && location.search.includes('test')) {
@@ -605,7 +606,7 @@ async function play() {
       ),
     })
   }
-  if (fall) menu.launch('fall', false)
+  if (fall) menu.launch('autumn', false)
   else if (params.has('spring')) menu.launch('spring', false)
   else if (basin) menu.launch('basin', false)
   render(previous)

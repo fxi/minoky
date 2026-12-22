@@ -24,7 +24,7 @@ import {
   moonRadius,
   moonView,
   onMoon,
-  platform,
+  oakOrigin,
   points,
   room,
   ringControl,
@@ -47,7 +47,7 @@ function projectAt(view, px = 1) {
 }
 function play(power = true) {
   const cat = { scene: { position: new Vector3() }, refuse: noop, look: noop, update: noop }
-  const motion = createMotion(cat, {}, { note: noop, chord: noop }, 'fall', { power })
+  const motion = createMotion(cat, {}, { note: noop, chord: noop }, 'autumn', { power })
   const { state } = motion
   let frame = 0
   function advance(count = 1) {
@@ -55,21 +55,42 @@ function play(power = true) {
   }
   function walk(key) {
     assert.equal(motion.tap(key), true)
-    for (let i = 0; i < 2200 && (motion.walking || motion.busy); i++) {
+    for (let i = 0; i < 2200 && (motion.walking || motion.busy || state.passage); i++) {
       advance()
       assert.ok(motion.pose.position.every(Number.isFinite))
       assert.ok(motion.pose.feet.every((p) => Number.isFinite(p.y)))
     }
-    assert.ok(!motion.walking && !motion.busy)
+    assert.ok(!motion.walking && !motion.busy && !state.passage)
   }
   advance()
   return { motion, state, m: state.mechanism, advance, walk }
 }
 
+test('the theatre stripe works before the first turn, mid-season and after the gust', () => {
+  for (const season of [0, 5, turns]) {
+    const { state, m, walk } = play(false)
+    Object.assign(m, { season, gust: Number(season === turns) })
+    for (let view = 0; view < 4; view++) {
+      state.view = view
+      const project = projectAt(view, 14)
+      const stripe = project(points.sill).lerp(project(points.boards), 0.31 / 2.4)
+      assert.ok(!ringControl.hit(project, stripe, 14))
+      assert.equal(pickPath(state, points, project, stripe, 14), 'sill')
+    }
+    walk('sill')
+    assert.equal(state.world, 'cube')
+    assert.equal(state.node, 'apron')
+    walk('stage2')
+    assert.equal(state.world, 'autumn')
+    assert.equal(state.node, 'boards')
+    assert.equal(m.season, season)
+  }
+})
+
 test('the ring unwraps a long drag in all four views and leaves the pier clear on a phone', () => {
   for (let view = 0; view < 4; view++) {
     const project = projectAt(view, 11)
-    assert.ok(!ringControl.hit(project, project(platform), 11))
+    assert.ok(!ringControl.hit(project, project(points.boards), 11))
     const p = project(ringPoint(3))
     const drag = ringControl.measure({ project, ...p })
     for (const dir of [1, -1]) {
@@ -96,7 +117,7 @@ test('three turns, reversal, cancellation and the last gust share one calendar',
     motion.release(false, true)
     advance(68)
     near(m.season, i)
-    assert.deepEqual(fallEdges(state), [])
+    assert.deepEqual(fallEdges(state).map(e => [e.from, e.to]), [['sill', 'boards']])
     assert.equal(motion.tap('foot'), false)
   }
   for (let i = 1; i <= 28; i++) {
@@ -112,7 +133,7 @@ test('three turns, reversal, cancellation and the last gust share one calendar',
   advance(80)
   assert.equal(m.season, turns - 1)
   assert.equal(m.gust, 0)
-  assert.deepEqual(fallEdges(state), [])
+  assert.deepEqual(fallEdges(state).map(e => [e.from, e.to]), [['sill', 'boards']])
 })
 
 test('the limbs and moon meet in one bearing and the coat clears the near lip', () => {
@@ -132,21 +153,21 @@ test('the limbs and moon meet in one bearing and the coat clears the near lip', 
   )
   near(branchDepth(new Vector3(...points.far), eye), 0)
   const [x, y] = moonAt(bearing)
-  assert.ok(projectAt(moonView)(points.tip).distanceTo(new Vector2(x, -y)) < moonRadius)
+  assert.ok(projectAt(moonView)(points.tip).sub(projectAt(moonView)(oakOrigin)).distanceTo(new Vector2(x, -y)) < moonRadius)
   for (let view = 0; view < 4; view++) {
     const project = projectAt(view, 16)
     const gap = project(points.spur).distanceTo(project(points.far))
-    const state = { world: 'fall', view, node: 'start', mechanism: { ...initialFall(), season: turns, gust: 1 } }
+    const state = { world: 'autumn', view, node: 'boards', mechanism: { ...initialFall(), season: turns, gust: 1 } }
     assert.equal(gap < 1e-5, view === moonView)
     assert.equal(!!journey(state, 'tip', points), view === moonView)
-    assert.equal(pickPath(state, points, project, project(platform), 16), 'start')
+    assert.equal(pickPath(state, points, project, project(points.boards), 16), 'boards')
     for (const edge of fallEdges(state)) {
       const n = edge.fan?.count ?? edge.flight?.count
       for (let i = 1; i < n; i++) {
         const rest = { ...edge, t: i / n }
         const stopped = { ...state, view: moonView, node: null, rest }
         assert.equal(controlMode(stopped, 'season'), 'locked')
-        assert.ok(journey(stopped, 'start', points))
+        assert.ok(journey(stopped, 'boards', points))
         assert.ok(journey(stopped, 'tip', points))
         if (edge.fan) {
           const p = location(rest, points)
@@ -186,11 +207,11 @@ test('walk around the trunk, stop on a step, cross the moon in both directions a
     advance(80)
     near(lampLevel(state, 'autumn'), Number(power))
     walk('door')
-    assert.equal(state.world, 'fall')
+    assert.equal(state.world, 'autumn')
     assert.equal(state.node, 'tip')
     assert.equal(state.view, moonView)
     assert.ok(!motion.engage('season'))
-    walk('start')
+    walk('boards')
     assert.ok(motion.engage('season'))
     motion.drag(-turns)
     motion.release()
@@ -205,13 +226,13 @@ test('walk around the trunk, stop on a step, cross the moon in both directions a
 test('the painted moon, clickable opening, tracking lens and return door share a threshold', () => {
   const project = projectAt(moonView, 16)
   const [x, y] = moonAt(bearing)
-  const disc = new Vector2(x, -y).multiplyScalar(16)
+  const disc = new Vector2(x, -y).multiplyScalar(16).add(project(oakOrigin))
   near(project(moonCentre).distanceTo(disc), 0)
-  assert.deepEqual(points.sill, room.door)
+  assert.deepEqual(points.portal, room.door)
   near(distanceToMoon(new Vector3(...room.door)), 0)
   assert.ok(distanceToMoon(new Vector3(...points.tip)) > 0)
   assert.ok(distanceToMoon(new Vector3(...room.landing)) < 0)
-  const state = { world: 'fall', view: moonView, mechanism: { gust: 1 } }
+  const state = { world: 'autumn', view: moonView, mechanism: { gust: 1 } }
   assert.ok(onMoon(state, project, disc, 16))
   assert.ok(!onMoon({ ...state, view: 0 }, project, disc, 16))
   assert.ok(!onMoon(state, project, disc.clone().addScalar(16 * moonRadius), 16))
@@ -241,7 +262,7 @@ test('an immediate second crossing waits for the leaf, even from the last board'
   state.view = 0
   advance()
   near(m.leaf, 0)
-  assert.ok(!motion.tap('sill'))
+  assert.ok(!motion.tap('portal'))
   state.view = moonView
   assert.ok(motion.tap('tip'))
   advance(135)

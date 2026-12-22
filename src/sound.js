@@ -11,7 +11,7 @@ export function createSound() {
     cloister: { level: 0.007, pitch: 1.189, bells: [523.25, 587.33, 659.25, 783.99] },
     taj: { level: 0.006, pitch: 1.335, bells: [587.33, 739.99, 880, 987.77, 1108.73] },
     cube: { level: 0.003, pitch: 0.749 },
-    fall: { level: 0.009, pitch: 0.89, bells: [293.66, 392, 440, 587.33] },
+    autumn: { level: 0.009, pitch: 0.89, bells: [293.66, 392, 440, 587.33] },
     moon: { level: 0.008, pitch: 1.5, bells: [659, 784, 988] },
   }
   const drones = []

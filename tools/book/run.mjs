@@ -77,7 +77,6 @@ try {
   })
   const modes = new URLSearchParams()
   if (flags.includes('--webgl')) modes.set('webgl', '1')
-  if (flags.includes('--proof') || selected.some(p => shots[p.hero].world === 'fall')) modes.set('fall', '1')
   await page.goto(server.resolvedUrls.local[0] + 'tools/book/?' + modes)
   await page.waitForFunction(() => window.capture, undefined, { timeout: 60000 })
   const snap = (shot, w, h, measure) => page.evaluate(args => window.capture(...args), [shot, w, h, measure])
@@ -89,7 +88,7 @@ try {
     const dir = '.test-results/book'
     await mkdir(dir, { recursive: true })
     for (const [name, shot] of Object.entries(shots)) {
-      if (flags.includes('--fall') && !['fall', 'moon'].includes(shot.world)) continue
+      if (flags.includes('--fall') && !['autumn', 'moon'].includes(shot.world)) continue
       if (flags.includes('--spring') && shot.world !== 'spring') continue
       if (flags.includes('--basin') && shot.world !== 'basin') continue
       if (flags.includes('--theatre') && !['winter', 'cube'].includes(shot.world)) continue

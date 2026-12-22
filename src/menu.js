@@ -110,7 +110,7 @@ export function createMenu(sound, { start, resume, suspend, look }) {
     if (gesture) sound.start()
     // Practice can cross a threshold. Restart at the original entry and
     // keep the entire trip separate from the player's level progress.
-    practice = id === 'spring' || id === 'fall' ? id : false
+    practice = id === 'spring' || id === 'autumn' ? id : false
     current = id
     suspended = false
     start(id)

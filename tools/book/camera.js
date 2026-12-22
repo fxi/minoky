@@ -18,7 +18,7 @@ const renderer = new T.WebGPURenderer({ antialias: true, alpha: true, forceWebGL
 const still = { sit: 0, sleep: 0, groom: 0, rub: 0, beg: 0 }
 // Build the seeded concrete textures before loading the model. Concurrent
 // loaders otherwise consume random IDs in an order set by I/O completion.
-const stage = await createStage({ basin: true, fall: location.search.includes('fall') })
+const stage = await createStage({ basin: true })
 const cat = await createCat({ update: () => still })
 await renderer.init()
 stage.traveller.add(cat.scene)
@@ -79,7 +79,7 @@ window.capture = async (shot, width, height, benchmark = false) => {
   // Settle the pose and advance an integer number of breathing cycles
   // so a single-plate export matches the same view in the complete book.
   cat.update(6 * Math.PI / 2.8, 3, pose, yaw)
-  const bias = world === 'fall' ? branchDepth(pos, eye)
+  const bias = world === 'autumn' ? branchDepth(pos, eye)
     : world === 'winter' ? coatDepth(pos, eye, pose.up, state.mechanism) : 0
   function frame(step) {
     clock += step
