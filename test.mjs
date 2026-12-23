@@ -3,6 +3,8 @@ import { createServer } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import * as C from './src/cube.js'
+import { onWall, shadows, skyPlan, ringRadius as drumRadius, ringDepth, ringHalfWidth, ringHeight } from './src/sky.js'
+import { profileHeight } from './src/slides.js'
 import { sunlight } from './src/summer.js'
 import { basinSun } from './src/basin.js'
 import { domeFrame, skyDisc, summerDome } from './src/dome.js'
@@ -17,6 +19,7 @@ await vite.listen()
 const [engine = 'chromium', executablePath] = process.argv
   .slice(2)
   .filter((arg) => !arg.startsWith('--'))
+const sky = process.argv.includes('--sky') && !process.argv.includes('--cube')
 const basin = process.argv.includes('--basin')
 const ground = process.argv.includes('--ground') && !process.argv.includes('--cube')
 const unpowered = process.argv.includes('--no-power')
@@ -63,7 +66,7 @@ async function play() {
         })
     })
   }
-  const practice = ground ? 'ground' : fall ? 'fall' : spring ? 'spring' : basin ? 'basin' : null
+  const practice = sky ? 'sky' : ground ? 'ground' : fall ? 'fall' : spring ? 'spring' : basin ? 'basin' : null
   const query = new URLSearchParams('test')
   if (practice) query.set(practice, '')
   if (ground && unpowered) query.set('power', 'off')
@@ -268,7 +271,7 @@ async function play() {
       const seen = new Map([[mechanism.die.join(), []]])
       const queue = [mechanism.die]
       for (const pose of queue) {
-        if (C.open({ ...mechanism, die: pose }) === index) {
+        if (C.facing(pose).upright && C.facing(pose).index === index) {
           for (const kind of seen.get(pose.join())) await pull(kind)
           break
         }
@@ -279,7 +282,9 @@ async function play() {
           queue.push(next)
         }
       }
-      assert.equal(C.open((await status()).mechanism), index)
+      const actual = (await status()).mechanism
+      assert.deepEqual(C.facing(actual.die), { index, upright: true })
+      assert.equal(C.open(actual), world === 'sky' && !C.unlocked(actual) ? -1 : index)
     }
     const enter = async (scene) => {
       const [x, y] = (await status()).targets.apron
@@ -557,14 +562,12 @@ async function play() {
       await click('apron')
       await wait('apron')
     }
-    // The door of the sky stays shut until every other stage is sealed.
+    // An upright Sky shows clouds alone until all five connections are live.
     await bring('sky')
-    await shot('cube-sky')
-    await enter('sky')
-    await click('centre')
-    await wait('centre')
     await shot('cube-sky-shut')
-    await leave()
+    await click('stage4')
+    await idle()
+    assert.equal((await status()).scene, 'cube')
     // Solve one face before the generator, then revisit its lit switch.
     const first = 'autumn'
     for (const world of [first, ...C.sealed.filter((name) => name !== first)]) {
@@ -610,6 +613,7 @@ async function play() {
     }
     await bring('sky')
     await enter('sky')
+    await skyWalk()
     await click('exit')
     await page.waitForFunction(() => window.minoky().passage?.travel >= 0.4)
     await shot('cube-through')
@@ -903,6 +907,226 @@ async function play() {
     assert.equal(await page.evaluate(() => localStorage.getItem('minoky.cube')), null)
     assert.deepEqual(errors, [])
     console.log('Pass — Fall in', engine, (await status()).backend)
+    return
+  }
+  async function skyWalk() {
+    await page.evaluate(() => (window.fast = true))
+    await idle()
+    const { width, height } = page.viewportSize()
+    const px = Math.min(width / 24.5, height / 19.5)
+    const pitch = worlds.sky.camera.elevation
+    const rim = (a, r = drumRadius, drop = 0) => [width / 2 + px * r * Math.sin(a),
+      height / 2 + px * (1.45 + (drop - ringHeight) * Math.cos(pitch) + r * Math.sin(pitch) * Math.cos(a))]
+    const set = async hour => {
+      const delta = hour - (await status()).mechanism.hour
+      const a = Math.PI / 2
+      await page.mouse.move(...rim(a))
+      await page.mouse.down()
+      for (let i = 1; i <= 6 * Math.abs(delta); i++)
+        await page.mouse.move(...rim(a + Math.sign(delta) * i * Math.PI / 36))
+      await page.mouse.up()
+      await idle()
+      assert.equal((await status()).mechanism.hour, hour)
+    }
+    const go = async key => {
+      await click(key)
+      await idle()
+      assert.equal((await status()).node, key, 'walk to ' + key)
+    }
+    async function brightness(points) {
+      const png = await page.screenshot({ scale: 'css' })
+      return page.evaluate(async ([data, points]) => {
+        const image = new Image()
+        image.src = 'data:image/png;base64,' + data
+        await image.decode()
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+        return points.map(([x, y, radius]) => {
+          const n = 2 * radius + 1
+          ctx.drawImage(image, Math.round(x) - radius, Math.round(y) - radius, n, n, 0, 0, n, n)
+          const pixels = ctx.getImageData(0, 0, n, n).data
+          return pixels.reduce((sum, v, i) => sum + (i % 4 === 3 ? 0 : v), 0) / (3 * n * n)
+        })
+      }, [png.toString('base64'), points])
+    }
+    // At 16:00 compare the pillar, open light through the oculus, and
+    // the silhouette immediately above and across the landing edge.
+    // At 08:00 the opposite pillar covers the open patch too. Compare
+    // its tone to a tread in sunlight and one crossing into its shadow.
+    async function balconyLight() {
+      const yaw = angleFor(0) + worlds.sky.camera.offset
+      const { targets, mechanism } = await status()
+      const [bx, by] = targets.balcony
+      function patch(p, hour, dx, dy, radius = 2) {
+        const [x, y, z] = onWall(shadows[0], p, hour).map((v, i) => v - skyPlan.balcony[i])
+        return [
+          bx + px * ((x + dx) * Math.cos(yaw) - z * Math.sin(yaw)),
+          by + px * (((x + dx) * Math.sin(yaw) + z * Math.cos(yaw)) * Math.sin(pitch) - (y + dy) * Math.cos(pitch)),
+          radius,
+        ]
+      }
+      const points = [[0, -0.7], [0, 1.32], [-0.18, 0.36], [-0.18, 0]].map(([dx, dy]) =>
+        patch(skyPlan.balcony, 5, dx, dy))
+      if (mechanism.hour === 1) for (const i of [6, 10])
+        points.push(patch(shadows[0].at(i), 1, 0, -profileHeight / 2, 1))
+      return brightness(points)
+    }
+    await shot('sky-dawn')
+    if (sky) {
+      // Tap low on the front scale, outside the reach of the top face.
+      await page.touchscreen.tap(...rim(0, drumRadius + ringHalfWidth, 0.85 * ringDepth))
+      await idle()
+      assert.equal((await status()).mechanism.hour, 1)
+      // Cross the first full extension, then reverse before releasing.
+      await page.mouse.move(...rim(0))
+      await page.mouse.down()
+      for (let i = 1; i <= 26; i++) await page.mouse.move(...rim(i * Math.PI / 36))
+      assert.ok((await status()).mechanism.hour > 5)
+      for (let i = 25; i >= 6; i--) await page.mouse.move(...rim(i * Math.PI / 36))
+      await page.mouse.up()
+      await idle()
+      assert.equal((await status()).mechanism.hour, 2)
+      assert.equal((await status()).mechanism.risen, false)
+    }
+    await set(5)
+    await shot('sky-afternoon')
+    // The inner scale is visible through the oculus from the pier.
+    // At the first landing the same screen position is solid concrete.
+    const throughEye = rim(Math.PI + 0.47, drumRadius - ringHalfWidth, 0.39 * ringDepth)
+    if (sky) {
+      await page.touchscreen.tap(...throughEye)
+      await idle()
+      assert.equal((await status()).mechanism.hour, 6, 'turn the exposed ring through the oculus')
+      await page.mouse.wheel(0, 250)
+      await page.waitForFunction(() => window.minoky().zoom < 0.9)
+      for (let i = 0; i < 4; i++) {
+        await page.keyboard.press('ArrowRight')
+        await idle()
+        await shot('sky-orbit-' + i)
+        if (landscape && i === 1) {
+          // Clear dusk sky beside the slotted wall, where the old disc appeared.
+          const scale = px * (await status()).zoom
+          const [dusk] = await brightness([[width / 2 - 9.2 * scale, height / 2 - 3.6 * scale, 2]])
+          assert.ok(dusk < 195, 'unexpected bright disc at sunset, brightness ' + dusk)
+        }
+      }
+      await page.mouse.wheel(0, -800)
+      await page.waitForFunction(() => window.minoky().zoom > 1.7)
+      await shot('sky-close')
+      await page.keyboard.press('0')
+      await page.waitForFunction(() => window.minoky().zoom === 1)
+      await page.evaluate(() => new Promise(requestAnimationFrame))
+      await set(5)
+      const { foot, balcony } = (await status()).targets
+      await page.touchscreen.tap(...foot.map((v, k) => (v + balcony[k]) / 2))
+      await idle()
+      assert.equal((await status()).handles.hour.mode, 'locked')
+      await page.touchscreen.tap(...rim(Math.PI / 2))
+      assert.equal((await status()).mechanism.hour, 5)
+    }
+    await go('balcony')
+    if (sky) {
+      for (const p of [throughEye, rim(Math.PI), rim(Math.PI - 0.64, drumRadius - ringHalfWidth, ringDepth / 2)]) {
+        await page.touchscreen.tap(...p)
+        await idle()
+        assert.equal((await status()).mechanism.hour, 5, 'the tower covers the rear scale at ' + p)
+      }
+    }
+    const afternoon = sky && await balconyLight()
+    await set(1)
+    await shot('sky-shadow')
+    if (sky) {
+      const morning = await balconyLight()
+      assert.ok(afternoon[1] - afternoon[0] > 30, 'Pillar missing at 16:00 ' + afternoon)
+      for (const sample of afternoon.slice(2))
+        assert.ok(Math.abs(sample - afternoon[0]) < 26, 'Discontinuity between cat and pillar ' + afternoon)
+      assert.ok(afternoon[1] - morning[1] > 30, 'Wall shadow did not move at 08:00 ' + morning)
+      for (const sample of morning.slice(4))
+        assert.ok(Math.abs(sample - morning[1]) < 25, 'Treads and pillar have different shadows ' + morning)
+    }
+    await go('east')
+    await set(2)
+    await go('west')
+    await set(5)
+    await go('court')
+    await set(4)
+    await shot('sky-rain')
+    await set(3)
+    await go('noon')
+    await set(1)
+    await go('corner')
+    await shot('sky-bend')
+    await page.touchscreen.tap(...rim(Math.PI / 2))
+    assert.equal((await status()).handles.hour.mode, 'locked')
+    if (sky) {
+      await go('dusk')
+      await page.keyboard.press('ArrowRight')
+      await idle()
+      // The sky stays blue around the gate when crossing noon in either direction.
+      const scale = Math.max(px, height / 29)
+      for (const hour of [2, 3, 2]) {
+        await set(hour)
+        const x = hour === 2 ? -5.5 : 0.6
+        const [sky] = await brightness([[width / 2 + x * scale, height / 2 - 7.9 * scale, 2]])
+        assert.ok(sky < 200, 'unexpected bright disc near the gate at stop ' + (hour + 1))
+      }
+      await page.keyboard.press('ArrowLeft')
+      await idle()
+    }
+    await go('ridge')
+    await set(6)
+    if (!sky) await go('spur')
+    await page.keyboard.press('ArrowRight')
+    await idle()
+    if (sky) await go('spur')
+    await aligned('spur', 'near')
+    await shot('sky-join')
+    // The far side of the ring projects through the bottom of the sun.
+    // Tap there to approach, then enter without turning the camera.
+    const [x, y] = (await status()).targets.portal
+    const lowerSun = [x, y - 0.6 * px * Math.cos(pitch)]
+    if (sky) {
+      await page.touchscreen.tap(...lowerSun)
+      await idle()
+      assert.equal((await status()).mechanism.hour, 6)
+      assert.equal((await status()).node, 'crown')
+    } else await go('crown')
+    await page.waitForFunction(() => window.minoky().mechanism.sunlight === 1)
+    await shot('sky-gate')
+    if (sky) {
+      await page.mouse.click(...lowerSun)
+      assert.ok((await status()).arrival)
+    } else await click('portal')
+    await arrived('sun')
+    await shot('sky-sun')
+    if (sky) {
+      await click('door')
+      await arrived('sky')
+      await page.keyboard.press('ArrowRight')
+      await idle()
+      await go('ridge')
+      await set(1)
+      await go('noon')
+      await set(3)
+      await go('court')
+      await set(5)
+      await go('refuge')
+      await set(2)
+      await go('east')
+      await set(1)
+      await go('balcony')
+      await set(5)
+      await go('boards')
+      await click('sill')
+      await arrived('cube')
+    }
+  }
+  if (sky) {
+    if (landscape) await page.setViewportSize({ width: 1194, height: 672 })
+    await screen('playing')
+    await skyWalk()
+    assert.equal(await page.evaluate(() => localStorage.getItem('minoky.cube')), null)
+    assert.deepEqual(errors, [])
+    console.log('Pass — Sky practice in', engine, (await status()).backend)
     return
   }
   async function groundWalk(power) {

@@ -1,3 +1,4 @@
+import { climb, hourTeeth, initialSky, skyPose } from './sky.js'
 import { advanceStream, breakerValue, initialStream, flight, springSeal, streamControls } from './stream.js'
 import { basinControls, bridgeJoined } from './basin.js'
 import { initialSummer, summerControls, crossings, aligned } from './summer.js'
@@ -11,7 +12,7 @@ import { worlds, doorAt, doorOpen, beyond } from './worlds.js'
 import { initialWinter, teeth, fan, winterControls } from './winter.js'
 import { facingOf } from './tread.js'
 import { advanceFall, autumnSeal, initialFall, moonView, turns } from './fall.js'
-import { axes, depth, initialCube, open, returnTurn, seal, sealed, turned, unlocked } from './cube.js'
+import { axes, depth, stages, initialCube, open, returnTurn, seal, sealed, turned, unlocked } from './cube.js'
 
 export function createMotion(cat, stage, sound, level = 'ascent', { power = true } = {}) {
   const fall = level === 'autumn' || level === 'moon'
@@ -24,9 +25,16 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
     ...initialSummer(),
     ...initialStream(),
     ...initialFall(),
+    ...initialSky(),
     ...(fall ? { [springSeal]: Number(power), die: turned(initialCube().die, 'spin', 2) } : {}),
     ...(level === 'taj' ? { crank: 2 } : {}),
     ...(level === 'cube' || level === 'spring' || fall ? { crank: 2, lamp: 2 } : {}),
+  }
+  if (level === 'sky' || level === 'sun') {
+    mechanism.die = skyPose(mechanism.die)
+    mechanism.crank = mechanism.lamp = 2
+    for (const world of sealed) mechanism[seal(world)] = 1
+    if (level === 'sun') Object.assign(mechanism, { hour: 6, risen: true, sunlight: 1 })
   }
   if (worlds[level].practicePose) {
     mechanism.die = worlds[level].practicePose(mechanism.die)
@@ -36,6 +44,7 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
   let track, goal, distance, drive, animation
   const state = {
     world: level,
+    get scroll() { return climb(pos.y) },
     mechanism,
     rest: null,
     locks: {},
@@ -50,6 +59,7 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
     completed: false,
     ending: 0,
     cubeReveal: 1,
+    skyReveal: Number(unlocked(mechanism)),
     passage: null,
   }
   const pos = cat.scene.position
@@ -225,6 +235,22 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
       state.breaker = null
     },
   })
+  let hourDirection = 1
+  drives.hour = {
+    world: 'sky', ...stop('hour', {}, 6), glide: 0.67, teeth: hourTeeth,
+    step: () => hourDirection,
+    settle(end) {
+      if (end === 0 || end === 6) hourDirection = end ? -1 : 1
+      if (end >= 5 && !mechanism.risen) {
+        mechanism.risen = true
+        sound.wind?.(1.4)
+        sound.chord([98, 147, 196])
+      }
+      if (end !== 6) mechanism.sunlight = 0
+    },
+    tick: i => sound.note(68 + i, 0.31, 0.04),
+    latch: end => sound.note(110 * 2 ** (end / 6), 0.85),
+  }
   let seasonDirection = 1
   drives.season = {
     world: 'autumn', ...stop('season', {}, turns), teeth: 7, glide: 1.12,
@@ -401,6 +427,14 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
       state.contact.age += dt
       if (state.contact.age >= (worlds[state.contact.world].contactTime ?? 1)) state.contact = null
     }
+    if (!unlocked(mechanism)) state.skyReveal = 0
+    else if (state.world === 'cube' && open(mechanism) === stages.findIndex(s => s.world === 'sky') && state.skyReveal < 1) {
+      if (!state.skyReveal) {
+        sound.wind?.(1.2)
+        sound.note(55, 1.5, 0.075)
+      }
+      state.skyReveal = clamp(state.skyReveal + dt / 1.2)
+    }
     if (state.cubeReveal < 1) state.cubeReveal = clamp(state.cubeReveal + dt / 0.6)
     if (animation) {
       const a = animation
@@ -443,6 +477,12 @@ export function createMotion(cat, stage, sound, level = 'ascent', { power = true
       if (!running && mechanism.powered) sound.chord([220, 330, 440, 659.25])
     }
     if (state.world === 'autumn' && !drive && !animation) advanceFall(state, dt, sound)
+    if (state.world === 'sky' && !drive && !animation && mechanism.hour === 6 && mechanism.sunlight < 1 &&
+        (state.node === 'crown' || mechanism.sunlight > 0)) {
+      const before = Math.floor(mechanism.sunlight * 5)
+      mechanism.sunlight = clamp(mechanism.sunlight + dt / 1.6)
+      if (Math.floor(mechanism.sunlight * 5) !== before) sound.note([330, 392, 494, 587, 784][before], 1.6)
+    }
     updateLocks(state, worlds[state.world].controls, dt, sound)
     // A steep descent would hide the irises under the brow.
     if (worlds[state.world].darkness)

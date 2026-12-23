@@ -20,6 +20,7 @@ Open a thumbnail for the full 2400 × 1600 plate. The numbered leaders point to 
 | [![Plate 14](thumbs/14-the-daytime-sky.webp)](14-the-daytime-sky.webp) | **[14 · The Daytime Sky](14-the-daytime-sky.webp)**<br>Keep the arch still as the sky turns inside it.<br><br>[`vaultGeometry`](../src/dome.js) · [`fitVault`](../src/dome.js) · [`skyDisc`](../src/dome.js) · [`createDome`](../src/dome.js) |
 | [![Plate 15](thumbs/15-the-returning-stream.webp)](15-the-returning-stream.webp) | **[15 · The Returning Stream](15-the-returning-stream.webp)**<br>Join the end of the aqueduct to its source.<br><br>[`advanceStream`](../src/stream.js) · [`buildWatercourse`](../src/watercourse.js) · [`buildStream`](../src/garden.js) · [`buildBreaker`](../src/toggle.js) |
 | [![Plate 16](thumbs/16-the-last-leaf.webp)](16-the-last-leaf.webp) | **[16 · The Last Leaf](16-the-last-leaf.webp)**<br>Turn the meadow and enter the moon.<br><br>[`ringControl`](../src/fall.js) · [`canopy`](../src/crown.js) · [`lunarPortal`](../src/lunar.js) · [`buildRotunda`](../src/rotunda.js) |
+| [![Plate 17](thumbs/17-the-hours-of-light.webp)](17-the-hours-of-light.webp) | **[17 · The Hours of Light](17-the-hours-of-light.webp)**<br>Turn back the day to climb above the clouds.<br><br>[`hourControl`](../src/sky.js) · [`shadowStair`](../src/daylight.js) · [`buildSky`](../src/tower.js) · [`buildSunRoom`](../src/sunroom.js) |
 
 ## Reproduce a study
 
@@ -28,7 +29,7 @@ From the project root, install the locked dependencies with `npm ci`. Install Ch
 - `npm run design:book` rebuilds all plates, thumbnails and this index.
 - `npm run design:book -- 08` rebuilds one plate and the index. Pass several numbers together for a group.
 - `npm run design:book -- --webgl 09` uses the fallback renderer. Run the default command again to restore the standard export.
-- `npm run design:book -- --proof` saves unlabelled camera studies to `.test-results/book/` for lining up the pointers. Append `--summer` for the Solarium, `--theatre` for the Cube approach and Winter, `--spring` for the watercourse, `--fall` for the oak and the lunar chamber or `--basin` for the experimental pool.
+- `npm run design:book -- --proof` saves unlabelled camera studies to `.test-results/book/` for lining up the pointers. Append `--summer` for the Solarium, `--theatre` for the Cube approach and Winter, `--spring` for the watercourse, `--fall` for the oak and the lunar chamber, `--sky` for the tower and the sun room or `--basin` for the experimental pool.
 - `npm run design:book -- --measure` samples six fixed views. It reports median CPU submission time over 40 frames and a draw count. It does not measure GPU frame time.
 
 The [camera](../tools/book/camera.js) loads the game stage, cat, movement tracks and portal renderer in a local Vite page. [Shot definitions](../tools/book/shots.mjs) set world, node, bearing, vertical span, mechanism values and walking fraction. The portrait study uses the aspect ratio of a 390 × 844 viewport. The lens is framed for each study. The game HUD is omitted. Fonts and antialiasing may differ by platform.

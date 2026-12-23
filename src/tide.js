@@ -9,6 +9,7 @@ import {
   screenUV,
   smoothstep,
   texture,
+  textureLoad,
   uniform,
   uv,
   vec2,
@@ -44,17 +45,17 @@ function swellField(p, clock) {
 
 // The articulated meshes share the live, deformed vertices. Render just a
 // cat-sized square each frame, independently of the static light map.
-function travellerShadow(caster, direction, east, north, height, offset) {
+export function travellerShadow(caster, direction, east, north, height, offset, receiver = positionLocal) {
   const scene = new T.Scene()
   scene.background = new T.Color(0)
   const camera = new T.OrthographicCamera(-1.42, 1.42, 1.42, -1.42, 0.05, 15)
   const map = new T.RenderTarget(384, 384, { type: T.HalfFloatType })
   const centre = uniform(new T.Vector3())
-  const q = positionLocal.sub(centre)
+  const q = receiver.sub(centre)
   const sample = vec2(q.dot(east), q.dot(north).negate()).div(2.84).add(0.5)
   const border = sample.sub(0.5).abs()
   const inside = border.x.max(border.y).lessThan(0.5)
-  const shade = inside.select(smoothstep(0.006, 0.029, texture(map.texture, sample).r.sub(height(positionLocal))), 0)
+  const shade = inside.select(smoothstep(0.006, 0.029, texture(map.texture, sample).r.sub(height(receiver))), 0)
   let twins
   function update(cat, parts) {
     if (!parts) {
@@ -88,7 +89,15 @@ function travellerShadow(caster, direction, east, north, height, offset) {
     renderer.render(scene, camera)
     renderer.setRenderTarget(null)
   }
-  return { shade: shade.mul(smoothstep(3.5, 5.2, q.length()).oneMinus()), update, draw }
+  // Sky compares the tower and the live silhouette on the same rays.
+  // Read the nearest depth before filtering coverage at the receiver.
+  function depthAt(delta) {
+    const at = sample.add(delta.div(2.84))
+    const visible = at.sub(0.5).abs()
+    const valid = visible.x.max(visible.y).lessThan(0.5).and(centre.y.lessThan(400))
+    return valid.select(textureLoad(map.texture, at.mul(map.width).floor()).r, 0)
+  }
+  return { shade: shade.mul(smoothstep(3.5, 5.2, q.length()).oneMinus()), depthAt, update, draw }
 }
 
 // Both auxiliary views use the hall's local coordinates. Even a sideways

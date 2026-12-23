@@ -47,11 +47,25 @@ export async function createStage({ basin = false } = {}) {
   const groups = { ascent: city, cloister, taj, cube }
   const skies = {}
   const sets = []
+  let sky
   for (const world of inner) {
     const group = (groups[world] = new T.Group())
     group.visible = false
     scene.add(group)
     if (world === 'autumn') continue
+    if (world === 'sky') {
+      const { buildSky } = await import('./tower.js')
+      const { buildSunRoom } = await import('./sunroom.js')
+      groups.sun = new T.Group()
+      groups.sun.visible = false
+      scene.add(groups.sun)
+      sky = buildSky(group, sanctuary.stoneTex)
+      const sunRoom = buildSunRoom(groups.sun, sanctuary.stoneTex)
+      skies.sky = sky.backdrop
+      skies.sun = sunRoom.backdrop
+      sets.push(sky, sunRoom)
+      continue
+    }
     if (world === 'ground') {
       const { buildDescent } = await import('./underground.js')
       const underground = buildDescent(group, sanctuary.stoneTex)
@@ -186,7 +200,7 @@ export async function createStage({ basin = false } = {}) {
     }
     // A long walk to the door can still traverse a hidden landing.
     // Retire the window when the lens switches to the passage dolly.
-    const landingLift = state.world === 'ground' ? bias : 0
+    const landingLift = state.world === 'ground' || state.world === 'sky' ? bias : 0
     const reveal = !state.preview && !state.passage?.crossed && camera?.isOrthographicCamera && windows[state.world]
     if (previous && previous !== reveal) previous(null)
     previous = reveal
@@ -220,7 +234,7 @@ export async function createStage({ basin = false } = {}) {
           through
         )
       : light(state.world)
-    cast.material.opacity = contact * (atPool || atSea || atStream ? 0 : 1) * 0.44 * moonlight * level * clamp(shadowUp.y)
+    cast.material.opacity = contact * (atPool || atSea || atStream || state.world === 'sky' ? 0 : 1) * 0.44 * moonlight * level * clamp(shadowUp.y)
     cast.position.copy(cat.position)
     const sun = state.world === 'winter' ? winterDome.sun : state.world === 'cube' ? cubeDome.sun : null
     cast.rotation.z = sun ? Math.atan2(sun[0], sun[2]) : 0.45
@@ -245,5 +259,5 @@ export async function createStage({ basin = false } = {}) {
       for (const pad of contacts) pad.position.addScaledVector(shadowEye, -landingLift)
     }
   }
-  return { scene, city, cloister, taj, groups, traveller, portal, animate, oak }
+  return { scene, city, cloister, taj, groups, traveller, portal, animate, oak, sky }
 }

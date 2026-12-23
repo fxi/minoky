@@ -113,7 +113,7 @@ test('every stage can face the quay the right way up, and four ways that are not
   })
   // The sky and the ground need more than one move.
   const least = (index) =>
-    Math.min(...all.filter(({ pose }) => open({ ...initialCube(), die: pose }) === index).map((o) => o.moves))
+    Math.min(...all.filter(({ pose }) => facing(pose).upright && facing(pose).index === index).map((o) => o.moves))
   assert.deepEqual(stages.map((_, index) => least(index)), [0, 1, 2, 1, 2, 3])
 })
 
@@ -124,7 +124,7 @@ test('the gangway only reaches a stage that is still and upright', () => {
       const mechanism = { ...initialCube(), die: pose, spin, tip, roll }
       const edges = cubeEdges(0, mechanism)
       const way = findPath(start, 'stage' + index, edges)
-      assert.equal(!!way, upright && !spin && !tip && !roll)
+      assert.equal(!!way, upright && !spin && !tip && !roll && stages[index].world !== 'sky')
       for (let other = 0; other < 6; other++)
         if (other !== index) assert.equal(findPath(start, 'stage' + other, edges), null)
     }
@@ -336,14 +336,14 @@ test('Ground remembers a dark visit when Spring brings the shaft back to life', 
   assert.equal(state.node, 'apron')
 })
 
-test('five seals open the door at the far end of the sky', () => {
+test('five seals release the gangway and the hours lead back to The Ascent', () => {
   const { state, motion, walk, swing, tick, crossSpring } = setup()
   // The shortest way round to each stage, found over the three axes.
   function bring(index) {
     const seen = new Map([[state.mechanism.die.join(), []]])
     const queue = [state.mechanism.die]
     for (const pose of queue) {
-      if (open({ ...state.mechanism, die: pose }) === index) {
+      if (facing(pose).upright && facing(pose).index === index) {
         for (const [kind, quarters] of seen.get(pose.join())) swing(kind, quarters)
         return
       }
@@ -358,11 +358,9 @@ test('five seals open the door at the far end of the sky', () => {
   }
   const sky = stages.findIndex((stage) => stage.world === 'sky')
   bring(sky)
-  walk('stage' + sky)
-  assert.equal(state.world, 'sky')
-  walk('centre')
-  assert.equal(motion.tap('exit'), false)
-  walk('sill')
+  assert.equal(open(state.mechanism), -1)
+  assert.equal(motion.tap('stage' + sky), false)
+  assert.equal(state.world, 'cube')
   for (const world of sealed) {
     assert.equal(unlocked(state.mechanism), false)
     const index = stages.findIndex((stage) => stage.world === world)
@@ -457,6 +455,18 @@ test('five seals open the door at the far end of the sky', () => {
   assert.ok(unlocked(state.mechanism))
   bring(sky)
   walk('stage' + sky)
+  assert.equal(state.world, 'sky')
+  for (const [delta, node] of [[5,'balcony'], [-4,'east'], [1,'west'], [3,'court'], [-2,'noon'], [-2,'ridge']]) {
+    swing('hour', delta)
+    walk(node)
+  }
+  swing('hour', 5)
+  assert.equal(motion.tap('crown'), false)
+  state.view = 1
+  walk('crown')
+  for (let i = 0; i < 105; i++) tick()
+  walk('portal')
+  assert.equal(state.world, 'sun')
   walk('exit')
   assert.equal(state.world, 'ascent')
   assert.equal(state.node, 'start')
@@ -478,14 +488,14 @@ test('a tap on the gate arch picks its threshold, and the gate leads back', () =
   assert.equal(state.node, start)
 })
 
-test('the view through the door of the sky is at the first pier, with matching parallax', () => {
-  const door = doors.find((d) => d.front === 'sky')
+test('the view through the door of the sun room is at the first pier, with matching parallax', () => {
+  const door = doors.find((d) => d.front === 'sun')
   const scene = new Scene()
   const traveller = new Group()
-  const portal = createPortal(scene, { sky: new Group(), ascent: new Group() }, traveller,
-    { sky: noop, ascent: noop }, [door])
+  const portal = createPortal(scene, { sun: new Group(), ascent: new Group() }, traveller,
+    { sun: noop, ascent: noop }, [door])
   const offset = new Vector3(...door.offset)
-  const entry = new Vector3(...worlds.sky.points.exit)
+  const entry = new Vector3(...worlds.sun.points.exit)
   const landing = new Vector3(...places.start)
   assert.ok(entry.clone().add(offset).distanceTo(landing) < 1.6)
   for (const camera of [new OrthographicCamera(-10, 10, 10, -10), new PerspectiveCamera()]) {
@@ -504,12 +514,12 @@ test('the view through the door of the sky is at the first pier, with matching p
         assert.ok(pier.distanceTo(projected) < 1e-8)
       },
     }
-    portal.draw(renderer, camera, null, 1, false, 'sky')
+    portal.draw(renderer, camera, null, 1, false, 'sun')
     assert.equal(previews, 1)
     assert.deepEqual(traveller.position.toArray(), [0, 0, 0])
     camera.position.z = door.z - 0.1
     camera.updateMatrixWorld()
-    portal.draw(renderer, camera, { door, returning: false, travel: 0.5 }, 2, false, 'sky')
+    portal.draw(renderer, camera, { door, returning: false, travel: 0.5 }, 2, false, 'sun')
     assert.equal(portal.world, 'ascent')
     assert.deepEqual(traveller.position.toArray(), [0, 0, 0])
   }

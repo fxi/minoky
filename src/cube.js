@@ -6,7 +6,7 @@ import { clamp, smooth, flight, radius, rise, steps, turn } from './level.js'
 // than the die itself. Grips on its faces turn it about any of its three
 // axes. Minoky can step on to the stage that faces the quay, as long as it
 // has come round the right way up. Five stages hold a seal. With all five
-// set, the door at the far end of the sky opens.
+// set, the gangway can dock at Sky.
 //
 // Keep the theatre and all its stages in one frame on the upper terrace.
 // The arch below stays at the tomb, two flights down and towards +Z.
@@ -37,7 +37,7 @@ export const stages = [
   { world: 'ground', normal: [0, -1, 0], up: [0, 0, -1] },
 ]
 export const inner = stages.map((stage) => stage.world)
-export const levelOf = (world) => (inner.includes(world) || world === 'moon' ? 'cube' : world)
+export const levelOf = (world) => (inner.includes(world) || world === 'moon' || world === 'sun' ? 'cube' : world)
 
 // The orientation of the die is a rotation matrix of whole quarter turns,
 // stored by rows.
@@ -72,10 +72,10 @@ const still = (mechanism) => axes.every((kind) => mechanism[kind] === 0)
 export function open(mechanism) {
   if (!still(mechanism)) return -1
   const { index, upright } = facing(mechanism.die)
-  return upright ? index : -1
+  return upright && (stages[index].world !== 'sky' || unlocked(mechanism)) ? index : -1
 }
 
-// The sky has the door; every other stage has a seal.
+// Each of the five other stages supplies a connection to Sky.
 export const sealed = stages.map((stage) => stage.world).filter((world) => world !== 'sky')
 export const seal = (world) => 'seal_' + world
 export const unlocked = (mechanism) => sealed.every((world) => mechanism[seal(world)] === 1)
@@ -131,15 +131,14 @@ export function cubeEdges(view, mechanism) {
 
 // Every stage is built behind the same doorway, in the same place: the
 // front face of the die at rest. Depth is measured from the sill.
-export const depth = { boards: 2.4, centre: 7, far: 10.5 }
+export const depth = { boards: 2.4, centre: 7 }
 // Seconds for the camera to take its place behind Minoky on the way out.
 export const returnTurn = 1.25
 const inside = (z) => cubePoint([0, die.sill, die.front - z])
-export const stagePoints = (world) => ({
+export const stagePoints = () => ({
   sill: inside(0),
   boards: inside(depth.boards),
   centre: inside(depth.centre),
-  ...(world === 'sky' ? { exit: inside(depth.far) } : {}),
 })
 // Wall switches in the full stages have a recessed pressure plate. Orient
 // the pick point along the wall normal as the arm crosses the contact.
@@ -158,12 +157,6 @@ export function sealLever([x, y, z], [nx, nz]) {
       return [x + nx * reach, y + this.pivot[1] - this.length * Math.sin(angle), z + nz * reach]
     },
   }
-}
-
-export function skyEdges(mechanism) {
-  const edges = [line('sill', 'boards'), line('boards', 'centre')]
-  if (unlocked(mechanism)) edges.push(line('centre', 'exit'))
-  return edges
 }
 
 // Every face carries four grips, one on each side of its opening. A grip

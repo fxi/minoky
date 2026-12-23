@@ -1,3 +1,4 @@
+import { skyCamera, skyPoints, skyEdges, skyContact, skyLift, hourControl, pickSkyShadow, solarDoor, sunPoints, sunEdges } from './sky.js'
 import { ground } from './descent.js'
 import { breaker, breakerValue, springSeal, streamCamera, streamControls, streamEdges, streamPoints } from './stream.js'
 import { onSealPlate } from './controls.js'
@@ -8,7 +9,7 @@ import { makeFrameTrack } from './tread.js'
 import { places, gripPosition, ascentEdges } from './level.js'
 import { cloisterPoints, cloisterEdges, sliderPosition } from './cloister.js'
 import { tajPoints, tajEdges, spanKnob, lampKnob, lightPath } from './taj.js'
-import { cubePoints, cubePoint, cubeEdges, start, gate, die, sealPlate, stages, stagePoints, skyEdges, open, unlocked } from './cube.js'
+import { cubePoints, cubePoint, cubeEdges, start, gate, die, sealPlate, stages, open, unlocked } from './cube.js'
 import { cubeControls, cubePick } from './gyro.js'
 import { winterPoints, winterEdges, winterCamera, winterControls, iceRail, stagePoint } from './winter.js'
 
@@ -134,16 +135,15 @@ worlds.cube = {
 // Each stage is a world of its own behind the same doorway.
 worlds.ground = ground
 worlds.sky = {
-  points: stagePoints('sky'),
-  start: 'boards',
-  level: 'cube',
-  spans: (state) => skyEdges(state.mechanism),
-  arches: { sill: die.opening * 0.8, exit: 2.3 },
-  frame: [-7, 7].flatMap((x) => [
-    lift(cubePoints.stage0, x, 0),
-    cubePoint([x, die.sill, die.front - 18]),
-    cubePoint([x, die.sill + 9, die.front - 18]),
-  ]),
+  points: skyPoints, start: 'boards', level: 'cube', camera: skyCamera, track: makeFrameTrack,
+  spans: skyEdges, arches: { sill: die.opening * 0.8 }, frame: Object.values(skyPoints),
+  controls: [hourControl], shadowTarget: pickSkyShadow, contactAt: skyContact, coatLift: skyLift,
+}
+worlds.sun = {
+  points: sunPoints, start: 'landing', level: 'cube', track: makeFrameTrack,
+  camera: { elevation: 0.42, rearTilt: 0.1, offset: -0.34 },
+  spans: () => sunEdges, arches: { door: 3.45, exit: 2.3 },
+  frame: [-6, 6].flatMap(x => [lift(sunPoints.door, x, -0.6), lift(sunPoints.exit, x, 6.8)]),
   controls: [],
 }
 worlds.spring = {
@@ -270,14 +270,15 @@ export const doors = [
       open: (state) => state.world !== 'cube' || open(state.mechanism) === index,
     })
   )
-  // The door at the far end of the sky opens on the first pier of The
+  doors.push(solarDoor)
+  // The door at the far end of the sun room opens on the first pier of The
   // Ascent. The offset translates both the walking track and the view.
-  const [ex, ey, ez] = worlds.sky.points.exit
+  const [ex, ey, ez] = sunPoints.exit
   const arrival = [ex, ey, ez - 1.55]
   doors.push({
-    front: 'sky',
+    front: 'sun',
     back: 'ascent',
-    node: { sky: 'exit' },
+    node: { sun: 'exit' },
     arrive: { ascent: 'start' },
     z: ez + 0.28,
     at: [ex, ey + 1.25, ez + 0.28],

@@ -12,7 +12,7 @@ import { makeFrameTrack } from '../../src/tread.js'
 import { branchDepth } from '../../src/fall.js'
 import { coatDepth } from '../../src/winter.js'
 import { updateLocks } from '../../src/controls.js'
-import { turned, initialCube, open, axes, stages } from '../../src/cube.js'
+import { turned, initialCube, facing, axes, stages } from '../../src/cube.js'
 
 const renderer = new T.WebGPURenderer({ antialias: true, alpha: true, forceWebGL: location.search.includes('webgl') })
 const still = { sit: 0, sleep: 0, groom: 0, rub: 0, beg: 0 }
@@ -38,7 +38,7 @@ window.capture = async (shot, width, height, benchmark = false) => {
   state.node = node
   state.fold = shot.fold ?? 1
   Object.assign(state.mechanism, shot.mechanism)
-  if (face) state.mechanism.die = orientations.find((die) => stages[open({ ...initialCube(), die })]?.world === face)
+  if (face) state.mechanism.die = orientations.find((die) => facing(die).upright && stages[facing(die).index].world === face)
   const points = world === 'taj' ? liftPoints(state.mechanism.span) : level.points
   const v = (key) => new T.Vector3(...points[key])
   const focus = Array.isArray(centre) ? v(centre[0]).lerp(v(centre[1]), centre[2] ?? 0.5) : v(centre)
@@ -61,7 +61,7 @@ window.capture = async (shot, width, height, benchmark = false) => {
   renderer.setSize(width, height)
   let pose = flatPose(0, 0, 0)
   pose.position = points[node]
-  pose.yaw = -2.65
+  pose.yaw = shot.facing ?? -2.65
   if (path) {
     const edges = findPath(...path, level.spans(state))
     if (!edges) throw Error('No route for ' + JSON.stringify(shot))
@@ -80,7 +80,7 @@ window.capture = async (shot, width, height, benchmark = false) => {
   // so a single-plate export matches the same view in the complete book.
   cat.update(6 * Math.PI / 2.8, 3, pose, yaw)
   const bias = world === 'autumn' ? branchDepth(pos, eye)
-    : world === 'winter' ? coatDepth(pos, eye, pose.up, state.mechanism) : 0
+    : world === 'winter' ? coatDepth(pos, eye, pose.up, state.mechanism) : level.coatLift?.(pos, eye) ?? 0
   function frame(step) {
     clock += step
     pos.fromArray(pose.position)

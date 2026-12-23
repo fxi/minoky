@@ -86,13 +86,23 @@ export function makeFrameTrack(path, from, points) {
       const run = edge.flight ? blend(delta, 1, edge.up, -dot(delta, edge.up)) : delta
       const span = Math.hypot(...run)
       const forward = unit(run)
+      function frame(t) {
+        const position = a.map((v, i) => v + delta[i] * t)
+        if (edge.flight?.padded) {
+          const { a: lo, b: hi } = edge.flight
+          const dx = hi[0] - lo[0], dz = hi[2] - lo[2]
+          const u = ((position[0] - lo[0]) * dx + (position[2] - lo[2]) * dz) / (dx * dx + dz * dz)
+          position[1] = lo[1] + clamp(u) * (hi[1] - lo[1])
+        }
+        return { position, up: edge.up, forward }
+      }
       segment = {
         span,
         flat: !edge.flight,
         from: a,
         up: edge.up,
         forward,
-        frame: (t) => ({ position: a.map((v, i) => v + delta[i] * t), up: edge.up, forward }),
+        frame,
       }
     }
     if (!segments.length) {

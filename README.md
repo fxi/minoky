@@ -74,6 +74,29 @@ In the opening view, take either flight to its first broken landing. For the lef
 
 </details>
 
+### Sky practice
+
+Sky is the last face of The Cube. Until all five seals are set, the opening shows only clouds and the gangway stays folded. Open [The Hours of Light in practice mode](http://localhost:5173/minoky/?sky) to start on the pier with all five connections. Practice leaves saved progress untouched.
+
+Drag the near edge of the concrete ring to the right to advance the day, or to the left to rewind. Each long black mark is one stop. A tap moves one stop and reverses direction at dawn or sunset. The tower moves down through the ring as Minoky climbs. Black circles mark safe places to turn the ring. On moving stairs and shadow crossings, the three ribs on each grip sink and turn graphite. Follow the shadow of Minoky’s paws to the next landing.
+
+<details>
+<summary>How to reach the Sun Room</summary>
+
+Count the seven stops from **1** at dawn to **7** at sunset.
+
+1. Advance to **6** to raise the tower. Take the first flight to the balcony. The tower stays up when you rewind.
+2. Rewind to **2**. Two shadows meet on the wall. Tap the dark treads or the far landing to cross.
+3. At **3** climb to the narrow gallery and walk across it. Advance to **6** to unfold the opposite flight and climb to the court.
+4. Watch the rain at **5** for a glimpse of the invisible steps. At **4** climb into the circle of light below the oculus.
+5. Turn back to **2**. Follow the shadow around the bend and cross the upper ledge.
+6. At **7** climb the last shadow. Turn **→** once from the opening view to line up the two landings. Walk to the crown and watch the five cables light up. Tap the sun to enter the hall.
+7. The arch ahead leads to The Ascent. To return to the theatre instead, cross the sun again, turn **→** to restore the join and walk back down at **7**, **2**, **4**, **6**, **3**, **2** and **6**. Tap the black stripe beyond the pier.
+
+</details>
+
+[Plate 17](design/17-the-hours-of-light.webp) shows the ring, the shadow crossings and the solar portal.
+
 ## GitHub Pages
 
 The [Pages workflow](./.github/workflows/deploy.yml) runs `npm ci` and `npm run build:pages` on Node.js 24. Pull requests targeting `main` run the tests and production build. A push to `main` also publishes the contents of `dist/` to [fxi.io/minoky](https://fxi.io/minoky/). To redeploy, select **Actions → Deploy Minoky to GitHub Pages → Run workflow** on `main`.
@@ -97,7 +120,7 @@ Operate any visible handle as soon as Minoky stops walking. A grip that would mo
 - **The Ascent** — Pull the metal grip down to unfold the stairs. Push it up to retract them.
 - **The Cloister** — Drag the ball on the drum to one of three stops. The beam and the sliding stairs share the same handle.
 - **The Taj Mahal** — Drag the ball on the tall mast to raise or lower the mint lift. Minoky can ride on the upper deck or on the underside of its reflection. Line up the middle stop to board or leave. Drag the lantern to aim the ray.
-- **The Cube** — Tap the three graphite ribs on a grip for a quarter turn, or drag them in either direction. Bring a stage upright in front of the terrace. When the gangway extends, tap the opening to enter. Each lit dot above a grip records a seal. Sky displays all five.
+- **The Cube** — Tap the three graphite ribs on a grip for a quarter turn, or drag them in either direction. Bring a stage upright in front of the terrace. When the gangway extends, tap the opening to enter. Each lit dot above a grip records a seal. Sky shows clouds until all five dots are lit.
 - **Inside a stage** — Tap the red stripe at the entrance to leave. As Minoky reaches the last slab, the same opening reveals the terrace.
 - **Spring** — Align the two ends of the aqueduct. Use one grip to guide the rainwater onto the wheel and the other to extend the staircase. Stand on the rust disc under the tree and raise the lever to power the theatre.
 - **Summer** — Move the round grip beside the entrance or turn halfway around and drag the sun. When two shadows join, tap the wall or the next bank. The striped grip extends one flight of stairs while drawing the other back into a stack.
@@ -129,13 +152,13 @@ Operate any visible handle as soon as Minoky stops walking. A grip that would mo
 7. Drag the lantern to the top of its mast. Its ray glances off the water towards the oculus, but the lift is in the way.
 8. Move the lift to its lowest or highest stop. The ray reaches the oculus and the door opens. Walk through to the foot of the staircase in The Cube.
 
-**The Cube** has five seals and a door in the sixth stage, Sky. You can set the seals in any order. Before Spring supplies power, a lamp flickers and fades when you set its switch. Leave it on. The dot above the opening still records the seal.
+**The Cube** opens its sixth stage, Sky, once you set the other five seals in any order. Before Spring supplies power, a lamp flickers and fades when you set its switch. Leave it on. The dot above the opening still records the seal.
 
 1. Wait for the camera to settle after leaving the Taj. The views into the stages appear on the faces of the cube. Climb two flights of 15 steps to the terrace. The arch at the foot of the stairs leads back to the Taj.
 2. Spring faces the terrace at first. [Close the water circuit](#spring-practice) and climb to the tree. Raise the lever on the island. Once the six LEDs light up, tap the red stripe to return to the terrace.
 3. Bring Autumn upright. [Turn the meadow and cross the moon](#autumn-practice) to reach its switch. Return to the theatre and bring Ground upright. [Descend the shaft](#ground-practice), raise the lever on the bottom disc and align the broken stairs to climb back out.
 4. Enter Summer and Winter in turn. Follow the routes below to set their seals.
-5. Bring Sky upright and enter. Each seal lights one lamp above the far door. With all five lit, walk through the door to complete The Cube and return to the start of The Ascent.
+5. Bring Sky upright and enter. [Turn the ring and climb to the Sun Room](#sky-practice). Walk through the far arch to complete The Cube and return to the start of The Ascent.
 
 **Summer — The Solarium**
 
@@ -178,7 +201,7 @@ Ideas for future studies include a gust of snow tracing a newly aligned passage 
 
 [Plate 15](design/15-the-returning-stream.webp) shows the [Spring face](#spring-practice). The aqueduct descends around a planted island. Its outlet sits 7.5 metres below the source. [stream.js](src/stream.js) places the two ends along a single viewing ray and tracks each pulse of water from release to drainage. [shower.js](src/shower.js) shapes the cloud and times each drop, splash and ripple to the first impact in the trough. [watercourse.js](src/watercourse.js) draws the falling sheets, spray and drifting leaves. [garden.js](src/garden.js) uses the same curve for the concrete and the current. For a longer route, explore a planted spiral of ramps around the loop.
 
-Spring’s wheel drives the generator. The [breaker](src/toggle.js) holds its position through a camera turn, a dry channel and a trip back to the theatre. Raising it powers every switch left on in Summer, Autumn, Winter and Ground. Lowering it disconnects their lamps and clears only the Spring seal. The [theatre indicators and Sky door](src/cube.js) track the five seals independently of lamp brightness.
+Spring’s wheel drives the generator. The [breaker](src/toggle.js) holds its position through a camera turn, a dry channel and a trip back to the theatre. Raising it powers every switch left on in Summer, Autumn, Winter and Ground. Lowering it disconnects their lamps and clears only the Spring seal. The [theatre indicators and Sky gangway](src/cube.js) track the five seals independently of lamp brightness.
 
 ### Baseline for future levels
 
@@ -205,10 +228,11 @@ The Ascent sets the visual and technical baseline. Use concept images to explore
 
 - `src/cube.js` defines the staircase, the six stage orientations, the five seals and the exit condition. The cube has 24 orientations. The gangway connects to a stage only when the cube is at rest and the front stage is upright.
 - `src/gyro.js` projects each grip into the camera view and maps a drag onto its plane of rotation. `src/rubik.js` builds the terrace, cube, gangway and stage scenery. `src/formwork.js` supplies the board marks and grain shared by Winter and the theatre.
+- [sky.js](src/sky.js) defines the landings, stair profiles and sunset join. [tower.js](src/tower.js) moves the storeys past the ring. [daylight.js](src/daylight.js) projects the shadows of the moving architecture and Minoky onto the same walls as the imaginary steps. [clouds.js](src/clouds.js) layers the moving sky behind the tower. [sunroom.js](src/sunroom.js) builds the hall behind the circular portal.
 - The Cube caches the arch behind the galleries. Its size stays constant through the climb. In Spring, Summer, Winter and the Basin study, `domeView` frames the scene around the lake or sea. `fitVault` aligns the shell and its reflection on one curved waterline, including during zoom and through the doorway.
 - During the crossing from the Taj, `src/portal.js` keeps the faces opaque. Once the camera reaches the overview, `src/motion.js` fades in the stage previews over 0.6 seconds. Starting The Cube from **Levels** shows the previews immediately.
 - [Plate 12](design/12-the-solarium.webp) shows the five Summer crossings. [summer.js](src/summer.js) projects the two halves of each hidden stair profile onto concrete and checks their alignment. [solarium.js](src/solarium.js) builds the same profiles in the light pass. Minoky keeps her full pose over the water and casts a live shadow onto the walls.
-- [slides.js](src/slides.js) drives the telescoping steps in Spring, Summer and Basin. Each tread slides horizontally until it picks up the next one. The visible blocks, their reflections and their casting profiles follow the same grip position through a reversal. In Summer, the two flights extend at opposite ends of the same rail.
+- [slides.js](src/slides.js) drives the telescoping steps in Spring, Summer, Basin and Sky. Each tread slides horizontally until it picks up the next one. The visible blocks, their reflections and their casting profiles follow the same grip position through a reversal. In Summer, the two flights extend at opposite ends of the same rail.
 - `src/tide.js` shades the architecture from a light-space depth map. The water shader combines two crossing swells, fine ripples, a reflection of the architecture and a separate view of the submerged steps. The light map changes with the controls. The water reuses cached views while the camera and stage are still.
 - `src/descent.js` switches Ground between a central flight in darkness and two mirrored routes in light. `src/underground.js` reveals the chamber, stamps the pawprints and hides the ends of the slabs only when their edges coincide. Minoky and her contact shadows move along the same sightline at each join.
 - `src/winter.js` defines the three perspective joins, the local gravity changes and the independent stair and wheel controls. `src/toggle.js` builds the lever and bulb on the roof. `src/arcade.js` cuts the two openings along the camera’s line of sight. `src/frost.js` builds the palace and mirrors the moving parts across the ice. Where the path follows a reflection, the reflected mesh serves as the walking surface. `src/tread.js` follows the local floor normal through the curved walls and samples the individual treads under each paw, in either direction.
@@ -247,9 +271,10 @@ For browser tests, install the engines with `npx playwright install chromium web
 | `npm run test:browser -- --fall --quick` | Turn the stone ring, cross the aligned branches, light the moon and return to the pier. |
 | `npm run test:browser -- --ground --quick` | Descend, reveal the well, align the flights and return through the theatre opening. |
 | `npm run test:browser -- --ground --no-power --quick` | Check the dark return and the latched seal without the Spring generator. |
+| `npm run test:browser -- --sky --quick` | Climb through the seven hours, check the four camera views and both zoom limits, cross the sun and return to the theatre. |
 | `npm run test:browser -- webkit --cube --landscape` | Run the Cube route in landscape in WebKit. |
 
-Use `--quick` to speed up animations. Combine `--landscape` with `--cloister`, `--taj` or `--cube` to change the gameplay viewport. An optional browser executable path can follow the engine name.
+Use `--quick` to speed up animations. Combine `--landscape` with `--cloister`, `--taj`, `--sky` or `--cube` to change the gameplay viewport. An optional browser executable path can follow the engine name.
 
 ### Remaining playtests
 

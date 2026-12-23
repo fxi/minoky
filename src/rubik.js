@@ -8,7 +8,7 @@ import { abs, max, normalWorld, texture, uv, vec3 } from 'three/tsl'
 import { radius, rise, steps, treadDepth, turn } from './level.js'
 import { caster, hood, drum, opening, panel, plate, section, ring } from './concrete.js'
 import { buildWinter } from './frost.js'
-import { origin, local, die, lipAt, apron, stages, open, depth, axes, seal, sealed, unlocked } from './cube.js'
+import { origin, local, die, lipAt, apron, stages, open, axes, seal, sealed } from './cube.js'
 
 // Lit, shaded and upper faces of the theatre stone.
 const beton = ['#a79f95', '#4e4949', '#c9c4bd']
@@ -326,61 +326,6 @@ export function buildStage(root, world, map) {
   if (world === 'winter') return buildWinter(root, map)
   if (world === 'summer') return buildSummer(root, map)
   if (world === 'spring') return buildStream(root, map)
-  return buildSky(root, map)
-}
-
-function buildSky(root, map) {
-  root.position.set(...origin)
-  const air = new T.Color('#8fb0e6')
-  const walk = ['#f4efe3', '#e2ddd2', '#fcf9f1']
-  const rouge = ['#d04a33', '#96302a', '#e06a4c']
-  const s = ['#eef2f8', '#9fb2d6', '#ffffff']
-  const accent = ['#ffffff', '#c3d2ee', '#ffffff']
-  const z0 = die.front - inset
-  // Distance takes the colour of the sky, as painted flats do.
-  const fade = (color, v, n, palette, x, y, z) => {
-    const d = z0 - (z + v.z)
-    if (d > 3) color.lerp(air, 0.82 * (1 - Math.exp(-(d - 3) / 16)))
-  }
-  const stone = caster(root, map, { shade: fade })
-  const paint = caster(root, null, { shade: fade })
-  // x across, y up, d back from the doorway.
-  const box = (x0, x1, y0, y1, d0, d1, palette = s, on = stone) =>
-    on.block((x0 + x1) / 2, (y0 + y1) / 2, z0 - (d0 + d1) / 2, x1 - x0, y1 - y0, d1 - d0, palette)
-  const between = seeded(23872)
-  // A causeway with nothing under it, clouds above and below, and a door.
-  box(-0.7, 0.7, -0.3, 0, 0, depth.far + 1.4, walk)
-  for (let i = 0; i < 5; i++) box(-0.12, 0.12, -30, -0.3, 1.2 + i * 2.5, 1.44 + i * 2.5)
-  for (let i = 0; i < 26; i++) {
-    const w = between(1.6, 4.4),
-      x = between(-9, 9),
-      y = between(-9, 9),
-      d = between(1, 22)
-    if (Math.abs(x) < 1.4 + w / 2 && y > -1.2 && y < 3.4) continue
-    box(x - w / 2, x + w / 2, y, y + between(0.35, 0.8), d - w * 0.35, d + w * 0.35, accent, paint)
-  }
-  const d = depth.far
-  stone.place(hood(2.5, 1.56, 1.68, 0.84), 0, -0.01, z0 - d + inset, s)
-  paint.place(hood(1.83, 1.57, 1.68, 0.05), 0, 0, z0 - d + inset + 0.44, rouge)
-  stone.finish()
-  paint.finish()
-  // Five lights over the door of the sky, one for each seal.
-  const pips = sealed.map((name, i) => {
-    const pip = new T.Mesh(new T.SphereGeometry(0.09, 16, 12), new T.MeshBasicMaterial())
-    pip.position.set((i - 2) * 0.34, 2.75 - Math.abs(i - 2) * 0.13, z0 - depth.far + inset + 0.9)
-    root.add(pip)
-    return { pip, name }
-  })
-  const veil = new T.Mesh(new T.PlaneGeometry(1.5, 2.4), new T.MeshBasicMaterial({ color: 0x2b4186 }))
-  veil.position.set(0, 1.2, z0 - depth.far + inset + 0.3)
-  root.add(veil)
-  return {
-    backdrop: () => air,
-    update({ mechanism }) {
-      for (const { pip, name } of pips) pip.material.color.setHex(mechanism[seal(name)] === 1 ? 0xffe2a6 : 0x35477a)
-      veil.visible = !unlocked(mechanism)
-    },
-  }
 }
 
 // A ring of distant galleries below the viaduct. The entire background

@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import { color, mix, screenUV, texture, uniform } from 'three/tsl'
+import { color, mix, screenUV, texture, uniform, uv, vec2 } from 'three/tsl'
 import { clamp, smooth, angleFor, elevation, rearTilt } from './level.js'
 import { beyond, doorOpen, worlds } from './worlds.js'
 import { bearing, distanceToMoon, fallCamera, moonApproach, moonCamera } from './fall.js'
@@ -50,8 +50,10 @@ export function createPortal(scene, groups, traveller, backdrops, doors, theatre
   const gates = doors.map((door) => {
     const target = door.stage !== undefined ? stageTarget : makeTarget()
     const material = new T.MeshBasicNodeMaterial({ side: T.DoubleSide })
-    material.colorNode = texture(target.texture, screenUV)
-    const surface = new T.Mesh(new T.PlaneGeometry(...door.size), material)
+    const peek = door.radius && { camera: new T.PerspectiveCamera(), active: uniform(0) }
+    const disc = peek && vec2(uv().x, uv().y.oneMinus())
+    material.colorNode = texture(target.texture, peek ? mix(screenUV, disc, peek.active) : screenUV)
+    const surface = new T.Mesh(door.radius ? new T.CircleGeometry(door.radius, 96) : new T.PlaneGeometry(...door.size), material)
     surface.position.set(...door.at)
     surface.visible = false
     scene.add(surface)
@@ -59,7 +61,8 @@ export function createPortal(scene, groups, traveller, backdrops, doors, theatre
       door,
       target,
       surface,
-      radius: Math.hypot(...door.size) / 2 + 0.06,
+      peek,
+      radius: door.radius ?? Math.hypot(...door.size) / 2 + 0.06,
       lastView: new T.Matrix4(),
       refreshAt: 0,
       cached: null,
@@ -75,6 +78,28 @@ export function createPortal(scene, groups, traveller, backdrops, doors, theatre
   function translated(camera, shift) {
     const eye = (camera.isOrthographicCamera ? parallel : perspective).copy(camera)
     eye.position.add(offset.fromArray(shift))
+    eye.updateMatrixWorld()
+    return eye
+  }
+  // From the tower the circular pane looks straight into the hall. Match
+  // its off-axis frustum to the tracking eye before the paws cross. Once
+  // aligned, use full resolution screen coordinates as for the other doors.
+  function solarEye({ peek, door }, camera, passage) {
+    const direct = passage && (passage.crossed || passage.travel >= -0.55)
+    peek.active.value = direct ? 0 : 1
+    if (direct) return camera
+    const eye = peek.camera
+    const follow = passage ? smooth(clamp((passage.travel + 2.2) / 1.65)) : 0
+    const [x, y, z] = door.at
+    eye.position.set(x, y + 0.2, z + 3.8).lerp(camera.position, follow)
+    const distance = Math.max(0.1, eye.position.z - z)
+    eye.near = Math.max(0.025, distance - 0.02)
+    eye.far = distance + 110
+    eye.fov = T.MathUtils.radToDeg(2 * Math.atan(door.radius / distance))
+    eye.updateProjectionMatrix()
+    eye.projectionMatrix.elements[8] = (x - eye.position.x) / door.radius
+    eye.projectionMatrix.elements[9] = (y - eye.position.y) / door.radius
+    eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()
     eye.updateMatrixWorld()
     return eye
   }
@@ -203,6 +228,7 @@ export function createPortal(scene, groups, traveller, backdrops, doors, theatre
       gate.through = false
       if (title || (door.front !== current && door.back !== current)) continue
       const sign = current === door.back ? -1 : 1
+      if (door.radius && passage && door !== passage.door) continue
       if (door.offset && current === door.back) continue
       if (passage && door !== passage.door && current === 'cube') continue
       // Ordinary views of the die use its six panes. From within a stage,
@@ -223,7 +249,9 @@ export function createPortal(scene, groups, traveller, backdrops, doors, theatre
         }
       }
       const other = beyond(door, current)
-      const eye = door.offset ? translated(camera, door.offset) : camera
+      const inspect = gate.peek && sign === 1
+      if (gate.peek && !inspect) gate.peek.active.value = 0
+      const eye = inspect ? solarEye(gate, camera, passage) : door.offset ? translated(camera, door.offset) : camera
       view.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)
       const refresh =
         passage ||
@@ -238,7 +266,7 @@ export function createPortal(scene, groups, traveller, backdrops, doors, theatre
       gate.refreshAt = time + 0.18
       show(other, eye)
       target.setSize(size.x, size.y)
-      target.scissorTest = camera.isOrthographicCamera === true
+      target.scissorTest = eye.isOrthographicCamera === true
       if (target.scissorTest) {
         center.copy(surface.position).project(camera)
         const radius = Math.ceil((gate.radius * size.y) / (camera.top - camera.bottom)) + 2

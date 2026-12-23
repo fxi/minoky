@@ -137,7 +137,9 @@ export function pickPath(state, points, project, p, px) {
       test(to, db)
     } else if (edge.flight || edge.stops === 1) {
       const count = edge.stops ?? edge.flight.count
-      const step = Math.round(t * count)
+      const along = edge.flight?.padded
+        ? projection(p, project(edge.flight.a), project(edge.flight.b)).t : t
+      const step = Math.round(along * count)
       test(step === 0 ? from : step === count ? to : { ...edge, t: step / count }, distance)
     } else if (edge.arc || edge.bow || edge.boarding) {
       test(t < 0.5 ? from : to, distance)

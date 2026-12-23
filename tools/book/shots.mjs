@@ -16,6 +16,17 @@ const ice = (fraction, view) => winter('shaft', 5.5, view, { centre: ['shaft', '
 const tower = (view) => cube('summit', 20.2, view, { face: 'winter', centre: 'stage0', shift: [0, 2.8, -2] })
 const palace = (view) => winter('court', null, view, { mechanism: dock })
 const switchWall = (seal_winter) => winter('centre', 5.1, 0, { sit: 1, shift: [0, 1, -0.25], mechanism: { ...dock, seal_spring: 1, seal_winter } })
+// Keep the rear scale at the same pixel as the oculus moves down past it.
+const rearScale = (node, z) => scene('sky')(node, 19.5, 0, {
+  shift: [0, 1.62, -z], mechanism: { hour: 5, risen: true },
+})
+const upperLedge = hour => scene('sky')('dusk', 19.5, 1, {
+  shift: [2, 1.62, -8.1], sit: 1, mechanism: { hour, risen: true },
+})
+const sunset = (fraction, descending = false) => scene('sky')('spur', 4.6, 1, {
+  centre: 'spur', shift: [0, -0.25, 0.84], mechanism: { hour: 6, risen: true },
+  path: descending ? ['spur', 'ridge'] : ['ridge', 'spur'], fraction, rest: true,
+})
 const lift = (span) => taj('mirrorLiftE', 11.8, 1, { centre: ['mirrorLiftE', 'liftE'], mechanism: { span } })
 
 const bath = scene('summer')
@@ -106,6 +117,31 @@ export const shots = {
   liftLow: lift(0), liftDock: lift(1),
   ray: taj('bankE', 15, 1, { centre: ['quay','porch'], mechanism: { span: 1, lamp: 2 } }),
   light: taj('porch', 9, 0, { centre: 'tomb', shift: [0, 1.1, 0], mechanism: lit }),
+  dawn: { world: 'sky', node: 'boards', centre: 'boards', shift: [0, 0, -8.2], span: 23 },
+  skyScale: { world: 'sky', node: 'boards', span: 8.9, shift: [1.6, -0.95, 0.5] },
+  skyPier: { world: 'sky', node: 'boards', span: 5.4, shift: [0, -0.38, 0] },
+  skyDrum: { world: 'sky', node: 'boards', centre: 'boards', shift: [5.68, -1.75, 0.75], span: 5.7,
+    mechanism: { hour: 5, risen: true } },
+  hours: rearScale('boards', 8.2), coveredScale: rearScale('balcony', 0.9),
+  pillar: { world: 'sky', node: 'balcony', sit: 1, facing: 0, shift: [1.18, 0.06, -0.34], span: 4.6,
+    mechanism: { hour: 5, risen: true } },
+  skyBalcony: { world: 'sky', node: 'balcony', centre: ['balcony', 'east'], shift: [-0.7, 0, 0], span: 8.4,
+    mechanism: { hour: 1, risen: true }, sit: 1, facing: 0 },
+  skyMorning: { world: 'sky', node: 'balcony', centre: ['balcony', 'east'], span: 6.5, yaw: 0.28,
+    mechanism: { hour: 1, risen: true }, path: ['balcony','east'], fraction: 0.45, rest: true },
+  returnStair: { world: 'sky', node: 'refuge', centre: ['east','court'], shift: [0,0,-2], span: 10, view: 3,
+    mechanism: { hour: 2.45, risen: true } },
+  midday: { world: 'sky', node: 'court', centre: 'noon', shift: [0, 0, -2], span: 10, mechanism: { hour: 3, risen: true } },
+  angleShadow: { world: 'sky', node: 'corner', span: 8.4, mechanism: { hour: 1, risen: true } },
+  lateMorning: upperLedge(2), highNoon: upperLedge(3),
+  eveningSky: scene('sky')('boards', 19.5, 2, {
+    shift: [0, 1.62, -8.2], sit: 1, mechanism: { hour: 6, risen: true },
+  }),
+  approachSpur: sunset(0.7), leaveSpur: sunset(0.3, true),
+  twilight: { world: 'sky', node: 'spur', view: 1, centre: ['spur', 'crown'], span: 11, mechanism: { hour: 6, risen: true } },
+  solarGate: { world: 'sky', node: 'crown', centre: 'portal', shift: [0, 1, 0.7], span: 10.7, view: 1, facing: 0,
+    mechanism: { hour: 6, risen: true, sunlight: 1 } },
+  solarHall: { world: 'sun', node: 'landing', centre: 'centre', shift: [0, 2, 0], span: 14 },
   theatre: tower(0),
   ...Object.fromEntries(['winter','summer','spring','autumn','sky','ground'].map(face => [
     face, cube('summit', 2.65, 0, { centre: 'stage0', shift: [2.03, face === 'ground' ? 4.91 : 5.1, 0], yaw: 0.23, face }),

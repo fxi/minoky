@@ -116,7 +116,7 @@ From the project root, install the locked dependencies with \`npm ci\`. Install 
 - \`npm run design:book\` rebuilds all plates, thumbnails and this index.
 - \`npm run design:book -- 08\` rebuilds one plate and the index. Pass several numbers together for a group.
 - \`npm run design:book -- --webgl 09\` uses the fallback renderer. Run the default command again to restore the standard export.
-- \`npm run design:book -- --proof\` saves unlabelled camera studies to \`.test-results/book/\` for lining up the pointers. Append \`--summer\` for the Solarium, \`--theatre\` for the Cube approach and Winter, \`--spring\` for the watercourse, \`--fall\` for the oak and the lunar chamber or \`--basin\` for the experimental pool.
+- \`npm run design:book -- --proof\` saves unlabelled camera studies to \`.test-results/book/\` for lining up the pointers. Append \`--summer\` for the Solarium, \`--theatre\` for the Cube approach and Winter, \`--spring\` for the watercourse, \`--fall\` for the oak and the lunar chamber, \`--sky\` for the tower and the sun room or \`--basin\` for the experimental pool.
 - \`npm run design:book -- --measure\` samples six fixed views. It reports median CPU submission time over 40 frames and a draw count. It does not measure GPU frame time.
 
 The [camera](../tools/book/camera.js) loads the game stage, cat, movement tracks and portal renderer in a local Vite page. [Shot definitions](../tools/book/shots.mjs) set world, node, bearing, vertical span, mechanism values and walking fraction. The portrait study uses the aspect ratio of a 390 × 844 viewport. The lens is framed for each study. The game HUD is omitted. Fonts and antialiasing may differ by platform.

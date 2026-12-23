@@ -12,6 +12,8 @@ export function createSound() {
     taj: { level: 0.006, pitch: 1.335, bells: [587.33, 739.99, 880, 987.77, 1108.73] },
     cube: { level: 0.003, pitch: 0.749 },
     autumn: { level: 0.009, pitch: 0.89, bells: [293.66, 392, 440, 587.33] },
+    sky: { level: 0.008, pitch: 1.125, bells: [440, 659, 880] },
+    sun: { level: 0.001, pitch: 2 },
     moon: { level: 0.008, pitch: 1.5, bells: [659, 784, 988] },
   }
   const drones = []

@@ -1,3 +1,4 @@
+import { skyOrigin, solarTarget } from './sky.js'
 import { followThrough } from './portal.js'
 import * as T from 'three/webgpu'
 import { uniform } from 'three/tsl'
@@ -41,6 +42,7 @@ async function play() {
   })
   const params = new URLSearchParams(location.search)
   const basin = params.has('basin')
+  const hub = new T.Vector3()
   const oakFocus = new T.Vector3(...oakOrigin)
   const fall = params.has('fall')
   const dark = uniform(0)
@@ -154,6 +156,14 @@ async function play() {
       top = middle + span / 2
       bottom = middle - span / 2
     }
+    const sky = state.world === 'sky'
+    if (sky) {
+      hub.fromArray(skyOrigin)
+      hub.y += state.scroll
+      left = right = hub.dot(screenX)
+      bottom = hub.dot(screenY) - 8.3
+      top = bottom + 19.5
+    }
     const meadow = state.world === 'autumn'
     if (meadow) {
       left = right = oakFocus.dot(screenX)
@@ -175,10 +185,10 @@ async function play() {
       top = T.MathUtils.lerp(y + half, top, wide)
       bottom = T.MathUtils.lerp(y - half, bottom, wide)
     }
-    const span = meadow ? 26.5 : right - left
+    const span = sky ? 24.5 : meadow ? 26.5 : right - left
     const h = Math.max(top - bottom, span * height / width) /
       (zoom + 0.72 * finale)
-    const focus = clamp(1 - 1 / zoom + (dome || meadow || state.world === 'cube' ? 0 : 0.04) + finale * 0.78)
+    const focus = clamp(1 - 1 / zoom + (dome || meadow || sky || state.world === 'cube' ? 0 : 0.04) + finale * 0.78)
     const centerX = T.MathUtils.lerp((left + right) / 2, catPos.dot(screenX), focus)
     const centerY = T.MathUtils.lerp((top + bottom) / 2, catPos.dot(screenY) + 0.76, focus)
     const center = screenX
@@ -292,6 +302,10 @@ async function play() {
   }
 
   const skyRay = new T.Raycaster()
+  function rayAt(x, y) {
+    skyRay.setFromCamera(new T.Vector2(2 * x / width - 1, 1 - 2 * y / height), camera)
+    return skyRay
+  }
   function objectAt(x, y) {
     const p = new T.Vector2(x, y)
     if (state.world === 'summer' || state.world === 'basin') {
@@ -302,8 +316,7 @@ async function play() {
       if (insideDome(frame, x, y) && Math.hypot(x - disc.x, y - disc.y) <= disc.radius) {
         // The sun can be pulled directly through the open colonnade.
         // A roof or a stair in front must keep its normal tap behaviour.
-        skyRay.setFromCamera(new T.Vector2(2 * x / width - 1, 1 - 2 * y / height), camera)
-        const hits = skyRay.intersectObject(stage.groups[state.world])
+        const hits = rayAt(x, y).intersectObject(stage.groups[state.world])
         if (!hits.some((hit) => !hit.object.material.transparent)) {
           const control = worlds[state.world].controls.find((c) => c.kind === 'sun')
           const radians = sweep / (2 * frame.radius)
@@ -317,20 +330,20 @@ async function play() {
     const landing = waterDomes[state.world]
       ? Math.min(...Object.values(motion.points).map((at) => project(at).distanceTo(p)))
       : Infinity
-    return (
-      handles().find(
-        ({ control, knob }) =>
-          (!control.views || control.views.includes(state.view)) &&
-          (!control.shown || control.shown(state)) &&
-          (control.hit ? control.hit(project, p, px) : knob.distanceTo(p) < gripRadius(control, px, landing))
-      ) ?? null
+    const element = handles().find(
+      ({ control, knob }) =>
+        (!control.views || control.views.includes(state.view)) &&
+        (!control.shown || control.shown(state)) &&
+        (control.hit ? control.hit(project, p, px, state) : knob.distanceTo(p) < gripRadius(control, px, landing))
     )
+    if (element?.control.kind === 'hour' && !stage.sky.ringExposed(rayAt(x, y))) return null
+    return element ?? null
   }
 
   // Measure the drag along the slot as it appears on screen.
   function controlGesture({ control, start, end, measure }, x, y) {
     if (measure) return measure
-    if (control.measure) return control.measure({ project, x, y })
+    if (control.measure) return control.measure({ project, x, y, state })
     const stroke = end.sub(start)
     const scale = control.range / stroke.lengthSq()
     return (u, v) => ((u - x) * stroke.x + (v - y) * stroke.y) * scale
@@ -339,6 +352,8 @@ async function play() {
   function tap(x, y) {
     if (state.ending) return
     const p = new T.Vector2(x, y)
+    const solar = solarTarget(state, project, p)
+    if (solar) return motion.tap(solar)
     if ((state.world === 'autumn' || state.world === 'moon') && onMoon(state, project, p, px))
       return motion.tap(state.world === 'moon' ? 'door' : 'tip')
     if (state.world === 'autumn') {
@@ -594,7 +609,7 @@ async function play() {
     const { dataset } = mist.parentElement
     if (dataset.scene !== level) dataset.scene = level
     if (dataset.stage !== world) dataset.stage = world
-    sound.ambience(world === 'autumn' || world === 'moon' ? world : level === 'basin' ? 'cube' : level, time)
+    sound.ambience(['autumn', 'moon', 'sky', 'sun'].includes(world) ? world : level === 'basin' ? 'cube' : level, time)
   }
 
   if (import.meta.env.DEV && location.search.includes('test')) {
@@ -628,7 +643,8 @@ async function play() {
       ),
     })
   }
-  if (params.has('ground')) menu.launch('ground', false)
+  if (params.has('sky')) menu.launch('sky', false)
+  else if (params.has('ground')) menu.launch('ground', false)
   else if (fall) menu.launch('autumn', false)
   else if (params.has('spring')) menu.launch('spring', false)
   else if (basin) menu.launch('basin', false)

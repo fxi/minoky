@@ -75,6 +75,11 @@ export const smooth = (t) => t * t * (3 - 2 * t)
 export const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
 
 export function sample(edge, t, points = places) {
+  if (edge.flight?.padded) {
+    const { a, b } = edge.flight
+    const u = edge.reversed ? 1 - t : t
+    return a.map((v, i) => v + (b[i] - v) * u)
+  }
   if (edge.fan) return edge.fan.at(edge.reversed ? 1 - t : t)
   if (edge.arc) {
     const { center, radius: r, startAngle, endAngle } = edge.arc
